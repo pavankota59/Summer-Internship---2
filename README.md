@@ -7,7 +7,7 @@
 **AlphaAgents**: A collaborative multi-agent system that analyzes equity tickers, performs deep web research, evaluates financial history, parses recent news sentiment, and drafts professionally structured investment memos with strict citation enforcement and human validation.
 
 ## 2. Demo
-- **Demo Video (Loom)**: [Link to Week 1 / Milestone 1 Demo Video](https://loom.com/placeholder) *(To be updated after final run)*
+- **Demo Video (Loom)**: [Link to Milestone 1 Demo Video](https://loom.com/placeholder) *(To be updated after final run)*
 - **Live Application URL**: [Live Streamlit App](https://alphaagents.streamlit.app) *(To be deployed during Week 4)*
 
 ## 3. Problem Statement
@@ -39,7 +39,7 @@ graph TD
     HITL --> |Publish Memo| Publish([Published Equity Research Memo])
 ```
 
-Detailed C4 diagrams can be found in the [Architecture Documentation](file:///c:/Users/pavan%20kumar%20kota/OneDrive/Desktop/Internship%20-%202/docs/architecture.md).
+Detailed architectural specifications can be found in the [Data Sources Documentation](file:///c:/Users/pavan%20kumar%20kota/OneDrive/Desktop/Internship%20-%202/docs/data.md).
 
 ## 5. Tech Stack
 
@@ -56,7 +56,7 @@ Detailed C4 diagrams can be found in the [Architecture Documentation](file:///c:
 ## 6. Quickstart
 
 ### Prerequisites
-- Python 3.11+
+- Python 3.10 / 3.11+
 - Virtual environment tool (`venv` or `conda`)
 
 ### Install
@@ -79,15 +79,15 @@ Detailed C4 diagrams can be found in the [Architecture Documentation](file:///c:
    ```
 
 ### Run
-To launch the interactive Streamlit UI locally:
+To execute the end-to-end multi-agent research workflow:
 ```bash
-streamlit run app.py
+python scratch/run_week3_flow.py --query "Analyze Reliance Industries"
 ```
 
 ### Test
-Execute the test suite using `pytest`:
+Execute the automated test suite using `pytest`:
 ```bash
-pytest tests/
+.venv\Scripts\python.exe -m pytest tests/ -v
 ```
 
 ## 7. Data
@@ -97,19 +97,24 @@ We leverage a combination of primary financial APIs and search indices to fuel o
 * **NewsAPI**: Queries recent headlines from reputable business publishers over the last 7 days.
 For details, see the [Data Sources Documentation](file:///c:/Users/pavan%20kumar%20kota/OneDrive/Desktop/Internship%20-%202/docs/data.md).
 
-## 8. ADRs
-Our design decisions are structured as Architecture Decision Records:
+## 8. Architecture Decision Records (ADRs) & Deliverables
+Our design decisions and technical artifacts are structured as follows:
 * [ADR-001: LangGraph for Orchestration](file:///c:/Users/pavan%20kumar%20kota/OneDrive/Desktop/Internship%20-%202/docs/adr/adr_001.md)
+* [ADR-002: Automated Critic Review & Feedback Loop Strategy](file:///c:/Users/pavan%20kumar%20kota/OneDrive/Desktop/Internship%20-%202/docs/adr/adr_002.md)
+* [ADR-003: Multi-Layered API Fallback Strategy for Financial & News Ingestion](file:///c:/Users/pavan%20kumar%20kota/OneDrive/Desktop/Internship%20-%202/docs/adr/adr_003.md)
+* [Technical Thinking Artifact (Deep Dive)](file:///c:/Users/pavan%20kumar%20kota/OneDrive/Desktop/Internship%20-%202/docs/thinking_artifact.md)
+* [Test & Quality Assurance Report](file:///c:/Users/pavan%20kumar%20kota/OneDrive/Desktop/Internship%20-%202/docs/test_report.md)
+* [Week 3 Submission Checklist](file:///c:/Users/pavan%20kumar%20kota/OneDrive/Desktop/Internship%20-%202/docs/week3_submission.md)
 
 ## 9. Known Limitations
 - **Data Latency**: yfinance pulls data that may be delayed relative to live market tickers.
-- **NewsAPI Free Tier**: Limited to 100 requests per day, restricting bulk execution without keys.
+- **NewsAPI Free Tier**: Limited to 100 requests per day, restricting bulk execution without keys (handled via robust mock fallback).
 - **Language Models**: Hallucination risks require rigorous validation loops (handled by Critic + HITL).
 
 ## 10. Roadmap
-1. **Debate Node**: Introduce a Bull vs. Bear debate node before drafting the final memo.
-2. **PDF Generation**: Add automated export of the published memo to professional PDF formats (e.g., ReportLab).
-3. **Multi-Ticker Comparison**: Allow side-by-side comparative analysis reports.
+1. **Interactive UI**: Deploy Streamlit interface with human-in-the-loop analyst controls (Week 4).
+2. **Debate Node**: Introduce a Bull vs. Bear debate node before drafting the final memo.
+3. **PDF Generation**: Add automated export of the published memo to professional PDF formats (e.g., ReportLab).
 
 ## 11. License & Acknowledgements
 - Distributed under the MIT License. See `LICENSE` for details.

@@ -28,9 +28,7 @@ class AgentState(TypedDict):
 def orchestrator_node(state: AgentState) -> Dict[str, Any]:
     logger.info("Executing Orchestrator Node...")
     plan = run_orchestrator(state["query"])
-    # Stub resolves ticker from query for demonstration
-    ticker = "RELIANCE.NS" if "reliance" in state["query"].lower() else "TCS.NS"
-    return {"ticker": ticker}
+    return {"ticker": plan["ticker"]}
 
 def financial_data_node(state: AgentState) -> Dict[str, Any]:
     logger.info("Executing Financial Data Agent Node...")
@@ -39,7 +37,10 @@ def financial_data_node(state: AgentState) -> Dict[str, Any]:
 
 def web_research_node(state: AgentState) -> Dict[str, Any]:
     logger.info("Executing Web Researcher Agent Node...")
-    result = run_web_researcher(f"Perform market position analysis for {state['ticker']}")
+    result = run_web_researcher(
+        question=f"Perform market position analysis for {state['ticker']}",
+        ticker=state['ticker']
+    )
     return {"web_research": [result]}
 
 def news_node(state: AgentState) -> Dict[str, Any]:
@@ -52,7 +53,8 @@ def writer_node(state: AgentState) -> Dict[str, Any]:
     inputs = {
         "financial_data": state.get("financial_data"),
         "web_research": state.get("web_research"),
-        "news_data": state.get("news_data")
+        "news_data": state.get("news_data"),
+        "critic_feedback": state.get("critic_feedback", [])
     }
     result = run_writer(inputs)
     return {"draft": result["draft"]}
@@ -65,15 +67,16 @@ def critic_node(state: AgentState) -> Dict[str, Any]:
         "news_data": state.get("news_data")
     }
     result = run_critic(state["draft"], inputs)
+    existing_feedback = state.get("critic_feedback") or []
     return {
         "critic_verdict": result["status"],
-        "critic_feedback": state.get("critic_feedback", []) + [result["feedback"]],
+        "critic_feedback": existing_feedback + [result["feedback"]],
         "loop_count": state.get("loop_count", 0) + 1
     }
 
 def critic_routing_logic(state: AgentState) -> str:
     # Router logic to redirect back to writer or approve
-    if state["critic_verdict"] == "APPROVED" or state.get("loop_count", 0) >= 2:
+    if state.get("critic_verdict") == "APPROVED" or state.get("loop_count", 0) >= 2:
         return "approve"
     return "revise"
 

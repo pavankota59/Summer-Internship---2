@@ -17,24 +17,18 @@ def resolve_ticker(query: str) -> str:
     Resolves a query into a stock ticker symbol.
     Uses regex and dictionary lookup. Defaults to TCS.NS if unresolved.
     """
-    normalized = query.lower().strip()
+    query_lower = query.lower().strip()
     
-    # Check if a ticker symbol (with or without .NS suffix) is directly provided
-    match = re.search(r'\b([a-zA-Z0-9_\-\.]+)\b', normalized)
-    if match:
-        token = match.group(1)
-        # Directly match against common keys
-        for key, val in TICKER_MAP.items():
-            if key in token:
-                return val
-        if token.endswith(".ns") or len(token) >= 3 and token.isupper():
-            return token.upper()
-            
-    # Substring search
+    # 1. First check dictionary map
     for key, val in TICKER_MAP.items():
-        if key in normalized:
+        if key in query_lower:
             return val
-            
+
+    # 2. Check explicit exchange suffixes (e.g. AAPL.US, INFY.NS, RELIANCE.BO)
+    dot_match = re.search(r'\b([A-Za-z0-9_\-]+\.[A-Za-z0-9]+)\b', query)
+    if dot_match:
+        return dot_match.group(1).upper()
+
     # Default fallback
     logger.warning(f"Could not resolve ticker for query '{query}'. Falling back to TCS.NS.")
     return "TCS.NS"
@@ -53,7 +47,6 @@ def run_orchestrator(company_query: str) -> dict:
     logger.info(f"Orchestrator building plan for query: {company_query}")
     resolved_sym = resolve_ticker(company_query)
     
-    # 4 mandatory sub-questions per the E1 problem statement roadmap
     sub_questions = [
         {
             "id": 1,
