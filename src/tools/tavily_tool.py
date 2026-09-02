@@ -75,12 +75,19 @@ def search_web(query: str, ticker: str = None) -> list:
         results = response.get("results", [])
         
         # Convert response items to standard structure
+        # Truncate raw content to 500 chars to avoid noisy full-page scrape dumps
         standardized_results = []
         for r in results:
+            raw_content = r.get("content", "").replace("\n", " ").strip()
+            # Keep only the first clean sentence block (max 500 chars)
+            truncated = raw_content[:500]
+            if len(raw_content) > 500:
+                # Trim to last complete word
+                truncated = truncated.rsplit(" ", 1)[0] + "…"
             standardized_results.append({
                 "title": r.get("title", "No Title"),
                 "url": r.get("url", "#"),
-                "content": r.get("content", ""),
+                "content": truncated,
                 # Mock a date if not returned by Tavily free search
                 "published_date": r.get("published_date") or "2026-07-01"
             })
