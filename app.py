@@ -47,6 +47,7 @@ from src.tools.tavily_tool import search_web_with_meta
 from src.tools.newsapi_tool import fetch_recent_news_with_meta
 from src.utils.pdf_export import generate_memo_pdf
 from src.utils.qa_helper import answer_followup_question
+from src.utils.quick_lookup import is_company_related, summarize_lookup_with_gemini
 
 # ── Page config ────────────────────────────────────────────────────────────────
 st.set_page_config(
@@ -70,6 +71,24 @@ def cached_fetch_tavily(query: str, ticker: str) -> Dict[str, Any]:
 @st.cache_data(ttl=3600, show_spinner=False)
 def cached_fetch_news(query: str, ticker: str, days: int = 7) -> Dict[str, Any]:
     return fetch_recent_news_with_meta(query, ticker, days=days)
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def cached_quick_lookup(query: str) -> Dict[str, Any]:
+    """Cached general financial term/metric lookup (Tavily + Gemini 2-4 sentence summary)."""
+    tavily_meta = search_web_with_meta(f"finance definition explanation {query}")
+    results = tavily_meta.get("results", [])
+    summary, llm_mode = summarize_lookup_with_gemini(query, results)
+    return {
+        "answer": summary,
+        "tavily_mode": tavily_meta.get("source_mode", "mock"),
+        "gemini_mode": llm_mode,
+        "sources": [
+            {"title": r.get("title", "Source"), "url": r.get("url", "#")}
+            for r in results[:3]
+            if (r.get("url") or "").startswith("http")
+        ],
+    }
 
 
 # ── Constants ──────────────────────────────────────────────────────────────────
@@ -122,6 +141,8 @@ if "compare_ticker_a" not in st.session_state:
     st.session_state.compare_ticker_a = "INFY.NS"
 if "compare_ticker_b" not in st.session_state:
     st.session_state.compare_ticker_b = "TCS.NS"
+if "quick_lookup_result" not in st.session_state:
+    st.session_state.quick_lookup_result = None
 
 # ── Custom CSS (Dark Institutional Theme) ──────────────────────────────────────
 st.markdown("""
@@ -867,6 +888,7 @@ with st.sidebar:
             cached_fetch_financials.clear()
             cached_fetch_tavily.clear()
             cached_fetch_news.clear()
+            cached_quick_lookup.clear()
             st.success("Cache cleared.")
 
     # ── Compact Agent Pipeline ─────────────────────────────────────────────────
@@ -917,6 +939,59 @@ st.markdown("""
 
 stepper_placeholder = st.empty()
 stepper_placeholder.markdown(_render_stepper_html(initial_completed), unsafe_allow_html=True)
+
+# ── Compact Quick Lookup / Financial Term Search Bar ───────────────────────────
+with st.form(key="quick_lookup_form", clear_on_submit=True):
+    lk_col1, lk_col2 = st.columns([5.2, 0.8])
+    with lk_col1:
+        lookup_query = st.text_input(
+            "🔍 Have a doubt? Search a financial term, metric, or question...",
+            placeholder="e.g., What is EV/EBITDA? · What does P/B mean? · How is revenue growth calculated?",
+            label_visibility="visible",
+        )
+    with lk_col2:
+        st.markdown("<div style='height:28px;'></div>", unsafe_allow_html=True)
+        lookup_submitted = st.form_submit_button("Lookup", use_container_width=True)
+
+if lookup_submitted and lookup_query and lookup_query.strip():
+    q_clean = lookup_query.strip()
+    active_ctx = st.session_state.active_run if mode == "Single Stock" else None
+    with st.spinner("Looking up answer…"):
+        if active_ctx and is_company_related(q_clean, active_ctx):
+            ans_text, ans_mode = answer_followup_question(q_clean, active_ctx, [])
+            st.session_state.quick_lookup_result = {
+                "query": q_clean,
+                "answer": ans_text,
+                "source_label": f"Grounded in {active_ctx['ticker']} report ({'Gemini Live' if ans_mode == 'live' else 'Local Fallback'})",
+                "sources": [],
+            }
+        else:
+            lk_res = cached_quick_lookup(q_clean)
+            st.session_state.quick_lookup_result = {
+                "query": q_clean,
+                "answer": lk_res["answer"],
+                "source_label": f"Tavily ({lk_res['tavily_mode']}) · Gemini ({lk_res['gemini_mode']}) · cached 1h",
+                "sources": lk_res.get("sources", []),
+            }
+
+if st.session_state.quick_lookup_result:
+    lk = st.session_state.quick_lookup_result
+    lk_card_col, lk_close_col = st.columns([11, 1])
+    with lk_card_col:
+        st.markdown(
+            f'<div class="info-box" style="margin-bottom:4px; border-color:rgba(96,165,250,0.45); background:rgba(15,23,42,0.88);">'
+            f'<div style="color:#93c5fd; font-size:0.76rem; font-weight:700; margin-bottom:4px;">'
+            f'🔍 Quick Lookup: {lk["query"]}</div>'
+            f'</div>',
+            unsafe_allow_html=True,
+        )
+        st.markdown(lk["answer"])
+        st.caption(f"ℹ️ {lk['source_label']}")
+    with lk_close_col:
+        if st.button("✕", key="dismiss_quick_lookup", help="Dismiss lookup result", type="secondary"):
+            st.session_state.quick_lookup_result = None
+            st.rerun()
+
 status_placeholder = st.empty()
 
 # ══════════════════════════════════════════════════════════════════════════════
