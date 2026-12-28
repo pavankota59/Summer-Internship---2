@@ -94,29 +94,47 @@ def format_financial_report(data: dict) -> str:
 def run_financial_data_agent(ticker_symbol: str) -> dict:
     """
     Executes the Financial Data Agent node: fetches data, parses and formats the narrative report.
-    
-    Args:
-        ticker_symbol (str): The stock ticker (e.g. 'TCS.NS', 'AAPL').
-        
-    Returns:
-        dict: Final agent output format, containing success status, raw metrics, and formatted markdown report.
     """
     logger.info(f"Financial Data Agent starting process for ticker: {ticker_symbol}")
     raw_data = fetch_financial_data(ticker_symbol)
-    
+
     if not raw_data.get("success"):
         return {
             "ticker": ticker_symbol,
             "success": False,
+            "source_mode": "failed",
+            "source_reason": raw_data.get("error", "Unknown error"),
+            "missing_metrics": ["All financial metrics unavailable"],
             "error": raw_data.get("error"),
             "markdown": f"Error running Financial Data Agent for {ticker_symbol}: {raw_data.get('error')}"
         }
-        
+
+    # Detect missing / N/A valuation and growth metrics so downstream UI & Writer surface them clearly
+    ratios = raw_data.get("ratios", {}) or {}
+    metric_labels = {
+        "market_cap": "Market Cap",
+        "pe_ratio": "P/E Ratio",
+        "pb_ratio": "P/B Ratio",
+        "ev_ebitda": "EV/EBITDA",
+        "debt_to_equity": "Debt-to-Equity",
+        "profit_margin": "Profit Margin",
+        "operating_margin": "Operating Margin",
+        "revenue_growth": "Revenue Growth (YoY)",
+        "ebitda_growth": "EBITDA Growth (YoY)",
+    }
+    missing_metrics = [
+        label for key, label in metric_labels.items()
+        if ratios.get(key) in (None, "", "N/A")
+    ]
+
     formatted_report = format_financial_report(raw_data)
-    
+
     return {
         "ticker": ticker_symbol,
         "success": True,
+        "source_mode": raw_data.get("source_mode", "live"),
+        "source_reason": "",
+        "missing_metrics": missing_metrics,
         "raw_data": raw_data,
         "markdown": formatted_report
     }

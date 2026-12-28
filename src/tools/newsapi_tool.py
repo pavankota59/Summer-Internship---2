@@ -57,39 +57,35 @@ MOCK_NEWS_DATA = {
     ]
 }
 
-def fetch_recent_news(query: str, ticker: str = None) -> list:
+def fetch_recent_news_with_meta(query: str, ticker: str = None, days: int = 7) -> dict:
     """
-    Fetches news articles from the last 7 days matching a query.
-    If the API key is missing or calls fail, it falls back to mock news.
-    
-    Args:
-        query (str): Query term (e.g. 'Reliance').
-        ticker (str, optional): Resolved ticker symbol to assist mock matching.
-        
-    Returns:
-        list: A list of news articles containing source, title, description, url, and published date.
+    Fetches news articles from the last `days` days matching a query and returns
+    both the articles list and source health metadata ('live' | 'mock' | 'failed').
     """
     api_key = os.getenv("NEWS_API_KEY")
-    
+
     if not api_key:
         logger.warning("NEWS_API_KEY not found. Returning mock news dataset.")
-        return _get_mock_news(query, ticker)
-        
+        return {
+            "articles": _get_mock_news(query, ticker),
+            "source_mode": "mock",
+            "reason": "NEWS_API_KEY not configured",
+        }
+
     try:
-        logger.info(f"Calling NewsAPI for query: {query}")
-        # Restrict search to last 7 days
-        seven_days_ago = (datetime.utcnow() - timedelta(days=7)).strftime("%Y-%m-%d")
-        
+        logger.info(f"Calling NewsAPI for query: {query} (last {days} days)")
+        lookback_date = (datetime.utcnow() - timedelta(days=int(days))).strftime("%Y-%m-%d")
+
         url = "https://newsapi.org/v2/everything"
         params = {
             "q": query,
-            "from": seven_days_ago,
+            "from": lookback_date,
             "sortBy": "publishedAt",
             "language": "en",
             "apiKey": api_key,
-            "pageSize": 5
+            "pageSize": 5 if int(days) <= 7 else 8
         }
-        
+
         response = requests.get(url, params=params, timeout=10)
         if response.status_code == 200:
             articles = response.json().get("articles", [])
@@ -102,14 +98,40 @@ def fetch_recent_news(query: str, ticker: str = None) -> list:
                     "url": art.get("url", "#"),
                     "published_at": art.get("publishedAt", "")
                 })
-            return news_items
+            if not news_items:
+                return {
+                    "articles": _get_mock_news(query, ticker),
+                    "source_mode": "mock",
+                    "reason": "No live articles returned; used fallback dataset",
+                }
+            return {
+                "articles": news_items,
+                "source_mode": "live",
+                "reason": "",
+            }
         else:
             logger.warning(f"NewsAPI error {response.status_code}: {response.text}. Using fallback.")
-            return _get_mock_news(query, ticker)
-            
+            return {
+                "articles": _get_mock_news(query, ticker),
+                "source_mode": "failed",
+                "reason": f"HTTP {response.status_code}",
+            }
+
     except Exception as e:
         logger.error(f"Failed to fetch NewsAPI data: {e}. Using fallback.")
-        return _get_mock_news(query, ticker)
+        return {
+            "articles": _get_mock_news(query, ticker),
+            "source_mode": "failed",
+            "reason": str(e),
+        }
+
+
+def fetch_recent_news(query: str, ticker: str = None, days: int = 7) -> list:
+    """
+    Fetches news articles from the last `days` days matching a query.
+    If the API key is missing or calls fail, it falls back to mock news.
+    """
+    return fetch_recent_news_with_meta(query, ticker, days=days)["articles"]
 
 def _get_mock_news(query: str, ticker: str = None) -> list:
     """

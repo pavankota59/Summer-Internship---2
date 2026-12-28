@@ -52,8 +52,9 @@ def fetch_financial_data(ticker_symbol: str) -> dict:
             "ebitda_growth": info.get("ebitdaGrowth")
         }
         
-        # 3. Price Performance (1 Year)
+        # 3. Price Performance (1 Year) + serializable history for charting
         price_summary = {}
+        price_history = []
         try:
             hist = ticker.history(period="1y")
             if not hist.empty:
@@ -61,13 +62,28 @@ def fetch_financial_data(ticker_symbol: str) -> dict:
                 if not current_price:
                     # Fallback to last close if currentPrice isn't in info
                     current_price = float(hist['Close'].iloc[-1])
-                
+
                 price_summary = {
                     "current_price": current_price,
                     "fifty_two_week_high": float(hist['High'].max()),
                     "fifty_two_week_low": float(hist['Low'].min()),
                     "one_year_return_pct": float(((hist['Close'].iloc[-1] - hist['Close'].iloc[0]) / hist['Close'].iloc[0]) * 100)
                 }
+
+                # Store compact OHLC records for interactive 6M/1Y charting
+                for idx, row in hist.iterrows():
+                    try:
+                        date_str = idx.strftime("%Y-%m-%d")
+                    except Exception:
+                        date_str = str(idx)[:10]
+                    price_history.append({
+                        "date": date_str,
+                        "open": round(float(row["Open"]), 2) if "Open" in row and pd.notna(row["Open"]) else None,
+                        "high": round(float(row["High"]), 2) if "High" in row and pd.notna(row["High"]) else None,
+                        "low": round(float(row["Low"]), 2) if "Low" in row and pd.notna(row["Low"]) else None,
+                        "close": round(float(row["Close"]), 2) if "Close" in row and pd.notna(row["Close"]) else None,
+                        "volume": int(row["Volume"]) if "Volume" in row and pd.notna(row["Volume"]) else 0,
+                    })
             else:
                 logger.warning(f"History dataframe was empty for ticker: {ticker_symbol}")
                 price_summary = {
@@ -84,12 +100,14 @@ def fetch_financial_data(ticker_symbol: str) -> dict:
                 "fifty_two_week_low": info.get("fiftyTwoWeekLow") or "N/A",
                 "one_year_return_pct": "N/A"
             }
-            
+
         return {
             "success": True,
+            "source_mode": "live",
             "company_details": company_details,
             "ratios": ratios,
-            "price_summary": price_summary
+            "price_summary": price_summary,
+            "price_history": price_history
         }
     except Exception as e:
         logger.error(f"Critical error fetching data for {ticker_symbol}: {e}", exc_info=True)

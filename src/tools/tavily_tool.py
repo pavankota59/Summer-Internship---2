@@ -50,52 +50,66 @@ MOCK_SEARCH_DATA = {
     ]
 }
 
-def search_web(query: str, ticker: str = None) -> list:
+def search_web_with_meta(query: str, ticker: str = None) -> dict:
     """
-    Performs a web search using the Tavily Search API.
-    If the API key is not configured, it falls back to mock search results.
-    
-    Args:
-        query (str): The search query.
-        ticker (str, optional): The resolved stock ticker. Used to locate precise mock data.
-        
-    Returns:
-        list: A list of search result dictionaries containing title, url, content, and date.
+    Performs a web search using the Tavily Search API and returns both results
+    and metadata indicating whether data came from live API, mock fallback, or failed.
     """
     api_key = os.getenv("TAVILY_API_KEY")
-    
+
     if not api_key:
         logger.warning("TAVILY_API_KEY not found in environment. Falling back to mock dataset.")
-        return _get_mock_results(query, ticker)
-        
+        return {
+            "results": _get_mock_results(query, ticker),
+            "source_mode": "mock",
+            "reason": "TAVILY_API_KEY not configured",
+        }
+
     try:
         logger.info(f"Executing Tavily web search for query: {query}")
         client = TavilyClient(api_key=api_key)
         response = client.search(query=query, max_results=3)
         results = response.get("results", [])
-        
-        # Convert response items to standard structure
-        # Truncate raw content to 500 chars to avoid noisy full-page scrape dumps
+
         standardized_results = []
         for r in results:
             raw_content = r.get("content", "").replace("\n", " ").strip()
-            # Keep only the first clean sentence block (max 500 chars)
             truncated = raw_content[:500]
             if len(raw_content) > 500:
-                # Trim to last complete word
                 truncated = truncated.rsplit(" ", 1)[0] + "…"
             standardized_results.append({
                 "title": r.get("title", "No Title"),
                 "url": r.get("url", "#"),
                 "content": truncated,
-                # Mock a date if not returned by Tavily free search
                 "published_date": r.get("published_date") or "2026-07-01"
             })
-        return standardized_results
-        
+        if not standardized_results:
+            return {
+                "results": _get_mock_results(query, ticker),
+                "source_mode": "mock",
+                "reason": "Empty live response; used fallback dataset",
+            }
+        return {
+            "results": standardized_results,
+            "source_mode": "live",
+            "reason": "",
+        }
+
     except Exception as e:
         logger.error(f"Error calling Tavily Search API: {e}. Falling back to mock dataset.")
-        return _get_mock_results(query, ticker)
+        return {
+            "results": _get_mock_results(query, ticker),
+            "source_mode": "failed",
+            "reason": str(e),
+        }
+
+
+def search_web(query: str, ticker: str = None) -> list:
+    """
+    Performs a web search using the Tavily Search API.
+    If the API key is not configured, it falls back to mock search results.
+    """
+    return search_web_with_meta(query, ticker)["results"]
 
 def _get_mock_results(query: str, ticker: str = None) -> list:
     """

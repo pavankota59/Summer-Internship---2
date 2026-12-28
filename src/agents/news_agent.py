@@ -1,5 +1,5 @@
 import logging
-from src.tools.newsapi_tool import fetch_recent_news
+from src.tools.newsapi_tool import fetch_recent_news, fetch_recent_news_with_meta
 
 logger = logging.getLogger(__name__)
 
@@ -28,63 +28,76 @@ def evaluate_relevance_and_sentiment(title: str, desc: str) -> tuple:
         
     return relevance, sentiment
 
-def run_news_agent(ticker: str) -> dict:
+def run_news_agent(ticker: str, days: int = 7) -> dict:
     """
-    Executes the News Agent task. Pulls news from the last 7 days for the ticker
-    and generates a structured markdown news digest with impact tags.
-    
-    Args:
-        ticker (str): Resolved ticker symbol.
-        
-    Returns:
-        dict: A digest summary, structured items list, and success status.
+    Executes the News Agent task. Pulls news from the last `days` days for the ticker
+    and generates a structured markdown news digest with impact tags and linked citations.
     """
-    logger.info(f"News Agent checking news digest for ticker: {ticker}")
-    articles = fetch_recent_news(ticker, ticker)
-    
+    logger.info(f"News Agent checking {days}-day news digest for ticker: {ticker}")
+    # Preserve mockability if a test patches `fetch_recent_news` directly
+    if getattr(fetch_recent_news, "__module__", "") != "src.tools.newsapi_tool":
+        articles = fetch_recent_news(ticker, ticker)
+        source_mode = "mock"
+        source_reason = "Patched fetch_recent_news"
+    else:
+        meta = fetch_recent_news_with_meta(ticker, ticker, days=days)
+        articles = meta["articles"]
+        source_mode = meta["source_mode"]
+        source_reason = meta.get("reason", "")
+
     if not articles:
         return {
             "success": True,
-            "digest": "No material news identified in the review window.",
+            "source_mode": source_mode,
+            "source_reason": source_reason,
+            "lookback_days": days,
+            "digest": f"No material news identified in the last {days} days.",
             "items": []
         }
-        
+
     digest_parts = []
-    digest_parts.append("### Recent News & Sentiment Analysis (Last 7 Days)")
-    
+    digest_parts.append(f"### Recent News & Sentiment Analysis (Last {days} Days)")
+
     structured_items = []
     for art in articles:
         title = art.get("title", "News Headline")
         desc = art.get("description", "No description available.")
         source = art.get("source", "Publisher")
         pub_time = art.get("published_at", "")
+        date_str = pub_time[:10] if pub_time else "N/A"
         url = art.get("url", "#")
-        
-        # Simple evaluation logic
+
         relevance, sentiment = evaluate_relevance_and_sentiment(title, desc)
-        
-        # Structure item
+
         item = {
             "title": title,
             "source": source,
-            "date": pub_time[:10] if pub_time else "N/A",
+            "date": date_str,
             "url": url,
+            "description": desc,
             "relevance": relevance,
             "sentiment": sentiment
         }
         structured_items.append(item)
-        
+
+        if url and url.startswith("http"):
+            cite_md = f"[[{source}, {date_str}]]({url})"
+        else:
+            cite_md = f"[Source: {source}, {date_str}]"
+
         digest_parts.append(
-            f"- **{title}**\n"
-            f"  - *Publisher*: {source} | *Date*: {pub_time[:10]}\n"
+            f"- **{title}** {cite_md}\n"
             f"  - *Impact Relevance*: **{relevance}** | *Sentiment*: **{sentiment}**\n"
             f"  - *Summary*: {desc}"
         )
-        
+
     digest_text = "\n\n".join(digest_parts)
-    
+
     return {
         "success": True,
+        "source_mode": source_mode,
+        "source_reason": source_reason,
+        "lookback_days": days,
         "digest": digest_text,
         "items": structured_items
     }
