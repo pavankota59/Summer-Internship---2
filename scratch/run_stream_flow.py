@@ -8,7 +8,7 @@ from src.graph import app_graph
 
 def main():
     import argparse
-    parser = argparse.ArgumentParser(description="Run LangGraph Equity Research workflow.")
+    parser = argparse.ArgumentParser(description="Run AlphaAgents Equity Research workflow (streaming mode).")
     parser.add_argument("--query", type=str, default="Analyze Reliance Industries", help="Query ticker or name")
     args = parser.parse_args()
     
@@ -19,7 +19,7 @@ def main():
         pass
         
     print("=" * 80)
-    print(f"RUNNING LANGGRAPH WEEK 2 FLOW FOR QUERY: '{args.query}'")
+    print(f"RUNNING ALPHAAGENTS STREAMING WORKFLOW FOR QUERY: '{args.query}'")
     print("=" * 80)
     
     # Initialize state dictionary conforming to state schema

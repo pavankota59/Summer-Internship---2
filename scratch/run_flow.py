@@ -8,12 +8,12 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from src.graph import app_graph
 
 def main():
-    parser = argparse.ArgumentParser(description="Run AlphaAgents Week 3 Multi-Agent Research Flow")
+    parser = argparse.ArgumentParser(description="Run AlphaAgents Multi-Agent Equity Research Workflow")
     parser.add_argument("--query", type=str, default="Analyze Reliance Industries", help="Equity research query")
     args = parser.parse_args()
 
     print("=" * 70)
-    print(f"  ALPHAAGENTS — MULTI-AGENT EQUITY RESEARCH WORKFLOW (WEEK 3)")
+    print(f"  ALPHAAGENTS — MULTI-AGENT EQUITY RESEARCH WORKFLOW")
     print("=" * 70)
     print(f"Target Query: '{args.query}'\n")
 

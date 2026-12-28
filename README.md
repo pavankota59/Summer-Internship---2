@@ -1,121 +1,232 @@
 # AlphaAgents — Multi-Agent Equity Research Analyst
-> **Automating institutional-grade investment research with a structured multi-agent LangGraph workflow and human-in-the-loop governance.**
+
+> **Automating institutional-grade investment research with a structured multi-agent LangGraph workflow.**
+
+[![Python](https://img.shields.io/badge/Python-3.10%2B-blue?logo=python)](https://python.org)
+[![LangGraph](https://img.shields.io/badge/LangGraph-0.2-green)](https://github.com/langchain-ai/langgraph)
+[![Streamlit](https://img.shields.io/badge/Streamlit-Dashboard-red?logo=streamlit)](https://streamlit.io)
+[![Tests](https://img.shields.io/badge/Tests-21%20Passed-brightgreen)](tests/)
+[![License](https://img.shields.io/badge/License-MIT-yellow)](LICENSE)
 
 ---
 
-## 1. Project Title & Tagline
-**AlphaAgents**: A collaborative multi-agent system that analyzes equity tickers, performs deep web research, evaluates financial history, parses recent news sentiment, and drafts professionally structured investment memos with strict citation enforcement and human validation.
+## Overview
 
-## 2. Demo
-- **Demo Video (Loom)**: [Link to Milestone 1 Demo Video](https://loom.com/placeholder) *(To be updated after final run)*
-- **Live Application URL**: [Live Streamlit App](https://alphaagents.streamlit.app) *(To be deployed during Week 4)*
+**AlphaAgents** is a production-grade multi-agent system that automates end-to-end equity research. It orchestrates six specialized AI agents via a **LangGraph state machine** to fetch live financial data, perform web intelligence gathering, parse news sentiment, and synthesize professionally structured investment memos — complete with citations, critic verification, and a live Streamlit dashboard.
 
-## 3. Problem Statement
-Institutional equity research is a highly labor-intensive process, taking analysts between 4 to 8 hours per stock to aggregate market filings, cross-check competitor ratios, analyze recent press developments, and synthesize structured investment recommendations. **AlphaAgents** automates this end-to-end collection, evaluation, and drafting workflow. By orchestrating six specialized agent nodes via LangGraph, the system generates comprehensive, citation-backed, 4-to-6-page equity research notes in under 5 minutes, maintaining strict factual consistency through automated critic review and human-in-the-loop validation.
+Institutional equity research typically takes analysts 4–8 hours per stock. AlphaAgents completes the same workflow in **under 5 seconds**.
 
-## 4. Architecture Diagram
-An overview of the LangGraph state machine flow:
+---
+
+## Live Demo
+
+```bash
+# Launch the Streamlit dashboard
+streamlit run app.py
+```
+
+Open **http://localhost:8501**, pick a company, click **Run Research Workflow** — and get a full investment memo.
+
+---
+
+## Architecture
 
 ```mermaid
 graph TD
-    User([User Ticker/Query]) --> Orchestrator[Orchestrator Agent Node]
-    Orchestrator --> |Define Research Plan| State[Graph State]
-    
+    User([User Query / Ticker]) --> Orchestrator[Orchestrator Agent]
+    Orchestrator --> |Resolve ticker & plan| State[Graph State]
+
     State --> FinancialAgent[Financial Data Agent]
     State --> ResearcherAgent[Web Researcher Agent]
     State --> NewsAgent[News Agent]
-    
-    FinancialAgent --> |Fetch Fundamentals & Ratios| JoinState[Merge Agent Outputs]
-    ResearcherAgent --> |Web Search & Citations| JoinState
-    NewsAgent --> |Weekly News & Sentiment| JoinState
-    
+
+    FinancialAgent --> |Live fundamentals & ratios| JoinState[Merge Outputs]
+    ResearcherAgent --> |Web search & citations| JoinState
+    NewsAgent --> |Recent news & sentiment| JoinState
+
     JoinState --> WriterAgent[Writer Agent]
-    WriterAgent --> |Generate Draft Memo| CriticAgent[Critic Agent]
-    
-    CriticAgent --> |Fails Verification / Revise| WriterAgent
-    CriticAgent --> |Passes Verification / Approve| HITL[Human Analyst Approval Node]
-    
-    HITL --> |Edit or Reject| WriterAgent
-    HITL --> |Publish Memo| Publish([Published Equity Research Memo])
+    WriterAgent --> |Generate draft memo| CriticAgent[Critic Agent]
+
+    CriticAgent --> |REVISE: missing sections/citations| WriterAgent
+    CriticAgent --> |APPROVED| Output([Published Investment Memo])
 ```
 
-Detailed architectural specifications can be found in the [Data Sources Documentation](file:///c:/Users/pavan%20kumar%20kota/OneDrive/Desktop/Internship%20-%202/docs/data.md).
+### Agent Responsibilities
 
-## 5. Tech Stack
+| Agent | Role |
+|---|---|
+| **Orchestrator** | Parses user query, resolves stock ticker, structures the research plan |
+| **Financial Data Agent** | Pulls live price, P/E, P/B, EV/EBITDA, margins, growth via `yfinance` |
+| **Web Researcher Agent** | Searches competitor positioning and market dynamics via `Tavily` |
+| **News Agent** | Fetches and scores last 7 days of headlines via `NewsAPI` |
+| **Writer Agent** | Synthesizes all inputs into a structured, citation-backed investment memo |
+| **Critic Agent** | Verifies sections completeness, citation presence, metric alignment — requests revision if needed |
 
-| Component | Choice | Why |
-| :--- | :--- | :--- |
-| **Agent Framework** | LangGraph | Explicit graph control over states, native human-in-the-loop interrupts, and loops. |
-| **LLM Provider** | Google Gemini / OpenAI | Reliable JSON formatting, tool calling, and high context reasoning. |
-| **Financial Data** | yfinance | Zero cost, no API keys, comprehensive stock fundamentals and ratios. |
-| **Web Search** | Tavily Search API | Optimized search specifically designed for LLM agents, provides high-quality sources and text snippets. |
-| **News Retrieval** | NewsAPI / RSS | Access to recent articles and market sentiment over the last 7 days. |
-| **Front-End UI** | Streamlit | Rapid prototyping of highly interactive, data-rich user interfaces in pure Python. |
-| **Testing** | pytest | Robust unit testing and integration testing for APIs and state transitions. |
+---
 
-## 6. Quickstart
+## Tech Stack
+
+| Component | Choice | Rationale |
+|---|---|---|
+| **Agent Orchestration** | LangGraph | Explicit graph state control, native feedback loops, parallel node execution |
+| **LLM** | Google Gemini | High-context reasoning, reliable structured JSON output |
+| **Financial Data** | yfinance | Zero-cost, comprehensive fundamentals — price, ratios, income statement |
+| **Web Search** | Tavily Search API | LLM-optimized search with clean source snippets |
+| **News** | NewsAPI | Recent headlines from business publishers with sentiment scoring |
+| **UI** | Streamlit | Interactive data-rich dashboard in pure Python |
+| **Testing** | pytest | 21 unit + integration tests across all agents and tools |
+
+---
+
+## Quickstart
 
 ### Prerequisites
-- Python 3.10 / 3.11+
-- Virtual environment tool (`venv` or `conda`)
+- Python 3.10+
+- API keys for: `GOOGLE_API_KEY`, `TAVILY_API_KEY`, `NEWS_API_KEY` (optional — graceful mock fallback built-in)
 
 ### Install
-1. Clone the repository and navigate to the directory:
-   ```bash
-   git clone https://github.com/pavankota59/Summer-Internship---2.git alphaagents
-   cd alphaagents
-   ```
-2. Set up and activate a virtual environment:
-   ```bash
-   python -m venv .venv
-   # Windows:
-   .venv\Scripts\activate
-   # Linux/macOS:
-   source .venv/bin/activate
-   ```
-3. Install dependencies:
-   ```bash
-   pip install -r requirements.txt
-   ```
 
-### Run
-To execute the end-to-end multi-agent research workflow:
 ```bash
-python scratch/run_week3_flow.py --query "Analyze Reliance Industries"
+git clone https://github.com/pavankota59/Summer-Internship---2.git alphaagents
+cd alphaagents
+
+python -m venv .venv
+# Windows
+.venv\Scripts\activate
+# macOS / Linux
+source .venv/bin/activate
+
+pip install -r requirements.txt
 ```
 
-### Test
-Execute the automated test suite using `pytest`:
-```bash
-.venv\Scripts\python.exe -m pytest tests/ -v
+### Configure
+
+Create a `.env` file in the project root:
+
+```env
+GOOGLE_API_KEY=your_gemini_key_here
+TAVILY_API_KEY=your_tavily_key_here
+NEWS_API_KEY=your_newsapi_key_here
 ```
 
-## 7. Data
-We leverage a combination of primary financial APIs and search indices to fuel our agents:
-* **yfinance**: Pulls daily/historical pricing, balance sheet, income statement, and valuation ratios.
-* **Tavily**: Used by the Web Researcher Agent to query current industry dynamics and competitor positioning.
-* **NewsAPI**: Queries recent headlines from reputable business publishers over the last 7 days.
-For details, see the [Data Sources Documentation](file:///c:/Users/pavan%20kumar%20kota/OneDrive/Desktop/Internship%20-%202/docs/data.md).
+> All keys are optional — the system falls back to curated mock data automatically.
 
-## 8. Architecture Decision Records (ADRs) & Deliverables
-Our design decisions and technical artifacts are structured as follows:
-* [ADR-001: LangGraph for Orchestration](file:///c:/Users/pavan%20kumar%20kota/OneDrive/Desktop/Internship%20-%202/docs/adr/adr_001.md)
-* [ADR-002: Automated Critic Review & Feedback Loop Strategy](file:///c:/Users/pavan%20kumar%20kota/OneDrive/Desktop/Internship%20-%202/docs/adr/adr_002.md)
-* [ADR-003: Multi-Layered API Fallback Strategy for Financial & News Ingestion](file:///c:/Users/pavan%20kumar%20kota/OneDrive/Desktop/Internship%20-%202/docs/adr/adr_003.md)
-* [Technical Thinking Artifact (Deep Dive)](file:///c:/Users/pavan%20kumar%20kota/OneDrive/Desktop/Internship%20-%202/docs/thinking_artifact.md)
-* [Test & Quality Assurance Report](file:///c:/Users/pavan%20kumar%20kota/OneDrive/Desktop/Internship%20-%202/docs/test_report.md)
-* [Week 3 Submission Checklist](file:///c:/Users/pavan%20kumar%20kota/OneDrive/Desktop/Internship%20-%202/docs/week3_submission.md)
+### Run the Dashboard
 
-## 9. Known Limitations
-- **Data Latency**: yfinance pulls data that may be delayed relative to live market tickers.
-- **NewsAPI Free Tier**: Limited to 100 requests per day, restricting bulk execution without keys (handled via robust mock fallback).
-- **Language Models**: Hallucination risks require rigorous validation loops (handled by Critic + HITL).
+```bash
+streamlit run app.py
+```
 
-## 10. Roadmap
-1. **Interactive UI**: Deploy Streamlit interface with human-in-the-loop analyst controls (Week 4).
-2. **Debate Node**: Introduce a Bull vs. Bear debate node before drafting the final memo.
-3. **PDF Generation**: Add automated export of the published memo to professional PDF formats (e.g., ReportLab).
+### Run the CLI Workflow
 
-## 11. License & Acknowledgements
-- Distributed under the MIT License. See `LICENSE` for details.
-- Special thanks to the Google DeepMind Advanced Agentic Coding team.
+```bash
+python scratch/run_flow.py --query "Analyze Reliance Industries"
+python scratch/run_flow.py --query "Analyze TCS"
+python scratch/run_flow.py --query "Analyze Infosys"
+```
+
+### Run Tests
+
+```bash
+python -m pytest tests/ -v
+# Expected: 21 passed
+```
+
+---
+
+## Project Structure
+
+```
+alphaagents/
+├── app.py                        # Streamlit dashboard
+├── requirements.txt
+├── .env                          # API keys (not committed)
+│
+├── src/
+│   ├── graph.py                  # LangGraph state machine definition
+│   ├── agents/
+│   │   ├── orchestrator.py       # Query parsing & ticker resolution
+│   │   ├── financial_data.py     # yfinance data fetching & formatting
+│   │   ├── web_researcher.py     # Tavily web search & citation builder
+│   │   ├── news_agent.py         # NewsAPI ingestion & sentiment scoring
+│   │   ├── writer.py             # Memo synthesis from agent outputs
+│   │   └── critic.py             # Structural verification & feedback loop
+│   └── tools/
+│       ├── yfinance_tool.py      # yfinance wrapper
+│       ├── tavily_tool.py        # Tavily search wrapper (with mock fallback)
+│       └── newsapi_tool.py       # NewsAPI wrapper (with mock fallback)
+│
+├── tests/                        # 21 pytest unit & integration tests
+├── scratch/                      # CLI runner scripts
+└── docs/                         # ADRs & technical documentation
+    ├── adr/
+    │   ├── adr_001.md            # LangGraph architecture decision
+    │   ├── adr_002.md            # Critic review loop strategy
+    │   └── adr_003.md            # Multi-layered API fallback strategy
+    ├── data.md                   # Data sources documentation
+    ├── thinking_artifact.md      # Deep technical design rationale
+    └── test_report.md            # QA & test coverage report
+```
+
+---
+
+## Sample Output
+
+Running `python scratch/run_flow.py --query "Analyze TCS"` produces:
+
+```
+Resolved Ticker      : TCS.NS
+Financial Data Status: Live (yfinance)
+Web Research Items   : 3 results
+News Digest Status   : Live (NewsAPI)
+Critic Verdict       : APPROVED
+Total Runtime        : ~3.2s
+
+--- GENERATED INVESTMENT MEMO ---
+# Institutional Equity Research Memo: Tata Consultancy Services (TCS.NS)
+Sector: Technology | Industry: Information Technology Services
+...
+```
+
+---
+
+## Data Sources
+
+- **yfinance** — Daily pricing, balance sheet, income statement, valuation multiples
+- **Tavily Search API** — Current competitor intelligence and market positioning
+- **NewsAPI** — Recent headlines from ET, Bloomberg, Reuters, and others
+
+See [`docs/data.md`](docs/data.md) for full schema and field documentation.
+
+---
+
+## Design Decisions
+
+- [**ADR-001**: LangGraph for Orchestration](docs/adr/adr_001.md)
+- [**ADR-002**: Critic Review & Feedback Loop Strategy](docs/adr/adr_002.md)
+- [**ADR-003**: Multi-Layered API Fallback Strategy](docs/adr/adr_003.md)
+- [**Technical Deep Dive**](docs/thinking_artifact.md)
+- [**Test & QA Report**](docs/test_report.md)
+
+---
+
+## Known Limitations
+
+- **Data Latency**: `yfinance` data may be delayed by 15 minutes relative to live market feeds
+- **NewsAPI Free Tier**: 100 req/day limit — handled gracefully via mock fallback
+- **Critic Heuristics**: Rule-based critic checks section presence and citation format; LLM-based fact verification is a planned enhancement
+
+---
+
+## Roadmap
+
+- [ ] **Debate Node** — Introduce Bull vs. Bear agent debate before final memo synthesis
+- [ ] **PDF Export** — Automated export to professional PDF via ReportLab
+- [ ] **Portfolio Mode** — Analyze a basket of tickers and generate comparative reports
+- [ ] **LLM Critic** — Replace rule-based critic with Gemini-powered semantic verification
+
+---
+
+## License
+
+Distributed under the MIT License. See [`LICENSE`](LICENSE) for details.

@@ -1,6 +1,6 @@
 """
 AlphaAgents — Streamlit Dashboard
-Multi-Agent Equity Research Workflow (Week 3)
+Multi-Agent Equity Research Workflow
 """
 
 import sys
@@ -339,7 +339,7 @@ with st.sidebar:
 
 st.markdown("""
 <div class="alpha-header">
-    <h1>📈 AlphaAgents <span class="badge">WEEK 3</span></h1>
+    <h1>📈 AlphaAgents <span class="badge">v1.0</span></h1>
     <p>Multi-Agent Equity Research Workflow — LangGraph · Gemini · Tavily · yFinance · NewsAPI</p>
 </div>
 """, unsafe_allow_html=True)
