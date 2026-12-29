@@ -1,403 +1,527 @@
 """
-Theme stylesheets (Dark & Light Fintech modes) with responsive layout support
-for AlphaAgents.
+Centralized theme management system for AlphaAgents v2.0.
+Provides complete Dark & Light design tokens, comprehensive CSS overrides
+for all Streamlit/BaseWeb components, and Altair chart theme helpers.
 """
+
+from typing import Dict
+import altair as alt
+
+
+THEME_TOKENS: Dict[str, Dict[str, str]] = {
+    "Dark": {
+        "name": "Dark",
+        "bg_app": "#0b1120",
+        "bg_app_gradient": "linear-gradient(135deg, #070b14 0%, #0b1120 55%, #0f172a 100%)",
+        "bg_sidebar": "#0f172a",
+        "bg_surface": "#111c32",
+        "bg_surface_alt": "#16233d",
+        "bg_input": "#0f172a",
+        "bg_hover": "#1d2e4f",
+        "bg_header": "linear-gradient(135deg, #13294b 0%, #0f203d 60%, #0b172c 100%)",
+        "border": "#223453",
+        "border_strong": "#314b76",
+        "text_primary": "#f1f5f9",
+        "text_secondary": "#cbd5e1",
+        "text_muted": "#94a3b8",
+        "accent": "#3b82f6",
+        "accent_hover": "#2563eb",
+        "accent_soft": "rgba(59, 130, 246, 0.14)",
+        "accent_text": "#93c5fd",
+        "success": "#10b981",
+        "success_soft": "rgba(16, 185, 129, 0.14)",
+        "warning": "#f59e0b",
+        "warning_soft": "rgba(245, 158, 11, 0.14)",
+        "danger": "#ef4444",
+        "danger_soft": "rgba(239, 68, 68, 0.14)",
+        "chart_grid": "#1e293b",
+        "chart_bg": "#111c32",
+        "shadow": "0 4px 20px rgba(0, 0, 0, 0.35)",
+    },
+    "Light": {
+        "name": "Light",
+        "bg_app": "#f4f6fa",
+        "bg_app_gradient": "linear-gradient(135deg, #f8fafc 0%, #f1f5f9 60%, #eef2f7 100%)",
+        "bg_surface": "#ffffff",
+        "bg_sidebar": "#ffffff",
+        "bg_surface_alt": "#f8fafc",
+        "bg_input": "#ffffff",
+        "bg_hover": "#eff6ff",
+        "bg_header": "linear-gradient(135deg, #1e40af 0%, #1d4ed8 60%, #2563eb 100%)",
+        "border": "#d8e0eb",
+        "border_strong": "#b8c5d6",
+        "text_primary": "#0f172a",
+        "text_secondary": "#334155",
+        "text_muted": "#64748b",
+        "accent": "#2563eb",
+        "accent_hover": "#1d4ed8",
+        "accent_soft": "rgba(37, 99, 235, 0.08)",
+        "accent_text": "#1d4ed8",
+        "success": "#059669",
+        "success_soft": "rgba(5, 150, 105, 0.10)",
+        "warning": "#b45309",
+        "warning_soft": "rgba(217, 119, 6, 0.10)",
+        "danger": "#dc2626",
+        "danger_soft": "rgba(220, 38, 38, 0.09)",
+        "chart_grid": "#e2e8f0",
+        "chart_bg": "#ffffff",
+        "shadow": "0 2px 12px rgba(15, 23, 42, 0.06)",
+    },
+}
+
+
+def get_theme_tokens(theme: str = "Dark") -> Dict[str, str]:
+    return THEME_TOKENS["Light" if theme == "Light" else "Dark"]
+
+
+def style_altair_chart(chart: alt.Chart, theme: str = "Dark", height: int = 250) -> alt.Chart:
+    """Apply active theme tokens consistently to any Altair visualization."""
+    t = get_theme_tokens(theme)
+    return (
+        chart.properties(height=height, background=t["chart_bg"])
+        .configure_view(strokeWidth=0, fill=t["chart_bg"])
+        .configure_axis(
+            labelColor=t["text_secondary"],
+            titleColor=t["text_secondary"],
+            gridColor=t["chart_grid"],
+            domainColor=t["border"],
+            tickColor=t["border"],
+        )
+        .configure_legend(
+            labelColor=t["text_secondary"],
+            titleColor=t["text_primary"],
+        )
+        .configure_title(color=t["text_primary"])
+    )
 
 
 def get_theme_css(theme: str = "Dark") -> str:
-    is_light = theme == "Light"
-
-    if is_light:
-        bg_app = "linear-gradient(135deg, #f4f7fb 0%, #eef2f9 55%, #f8fafc 100%)"
-        bg_sidebar = "linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%)"
-        border = "#cbd5e1"
-        border_soft = "#e2e8f0"
-        text_primary = "#0f172a"
-        text_secondary = "#334155"
-        text_muted = "#64748b"
-        card_bg = "linear-gradient(135deg, #ffffff 0%, #f8fafc 100%)"
-        header_bg = "linear-gradient(135deg, #1d4ed8 0%, #1e40af 50%, #1e3a8a 100%)"
-        memo_bg = "#ffffff"
-        memo_text = "#1e293b"
-        input_bg = "#ffffff"
-        info_bg = "rgba(37, 99, 235, 0.08)"
-        info_text = "#1e40af"
-        warn_bg = "rgba(217, 119, 6, 0.10)"
-        warn_text = "#92400e"
-        sec_btn_bg = "#f1f5f9"
-        sec_btn_text = "#0f172a"
-        sec_btn_border = "#cbd5e1"
-        stepper_bg = "#ffffff"
-    else:
-        bg_app = "linear-gradient(135deg, #0b0e18 0%, #0f172a 50%, #0b1120 100%)"
-        bg_sidebar = "linear-gradient(180deg, #0f172a 0%, #162036 100%)"
-        border = "#1e3a5f"
-        border_soft = "rgba(148, 163, 184, 0.14)"
-        text_primary = "#f1f5f9"
-        text_secondary = "#cbd5e1"
-        text_muted = "#94a3b8"
-        card_bg = "linear-gradient(135deg, #162136 0%, #131c31 100%)"
-        header_bg = "linear-gradient(135deg, #1a3a6e 0%, #0f2d5e 45%, #17203a 100%)"
-        memo_bg = "#0f172a"
-        memo_text = "#e2e8f0"
-        input_bg = "#1e293b"
-        info_bg = "rgba(37, 99, 235, 0.11)"
-        info_text = "#bfdbfe"
-        warn_bg = "rgba(234, 179, 8, 0.11)"
-        warn_text = "#fef08a"
-        sec_btn_bg = "rgba(30, 41, 59, 0.9)"
-        sec_btn_text = "#e2e8f0"
-        sec_btn_border = "#33558a"
-        stepper_bg = "rgba(15, 23, 42, 0.85)"
-
+    t = get_theme_tokens(theme)
     return f"""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 
-html, body, [class*="css"] {{
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+:root {{
+    --aa-bg: {t["bg_app"]};
+    --aa-surface: {t["bg_surface"]};
+    --aa-surface-alt: {t["bg_surface_alt"]};
+    --aa-border: {t["border"]};
+    --aa-text: {t["text_primary"]};
+    --aa-text-sec: {t["text_secondary"]};
+    --aa-text-muted: {t["text_muted"]};
+    --aa-accent: {t["accent"]};
+    --aa-accent-soft: {t["accent_soft"]};
 }}
 
-.stApp {{
-    background: {bg_app};
-    color: {text_primary};
+html, body, [class*="css"], .stApp {{
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    color: {t["text_primary"]};
+}}
+
+/* ── Global App Background ── */
+.stApp, [data-testid="stAppViewContainer"] {{
+    background: {t["bg_app_gradient"]} !important;
+    color: {t["text_primary"]} !important;
+}}
+[data-testid="stHeader"] {{
+    background: transparent !important;
+}}
+
+/* ── Typography ── */
+.stApp p, .stApp span, .stApp label, .stApp li, .stApp div {{
+    color: inherit;
+}}
+.stApp h1, .stApp h2, .stApp h3, .stApp h4 {{
+    color: {t["text_primary"]} !important;
+    letter-spacing: -0.02em;
+}}
+.stCaption, [data-testid="stCaptionContainer"] p {{
+    color: {t["text_muted"]} !important;
+}}
+.stMarkdown, .stMarkdown p, .stMarkdown li {{
+    color: {t["text_secondary"]};
 }}
 
 /* ── Sidebar ── */
 section[data-testid="stSidebar"] {{
-    background: {bg_sidebar};
-    border-right: 1px solid {border};
+    background: {t["bg_sidebar"]} !important;
+    border-right: 1px solid {t["border"]} !important;
 }}
 section[data-testid="stSidebar"] > div:first-child {{
-    padding-top: 0.6rem;
+    padding-top: 0.75rem;
+}}
+section[data-testid="stSidebar"] p,
+section[data-testid="stSidebar"] span,
+section[data-testid="stSidebar"] label,
+section[data-testid="stSidebar"] h1,
+section[data-testid="stSidebar"] h2,
+section[data-testid="stSidebar"] h3 {{
+    color: {t["text_primary"]} !important;
 }}
 
-/* ── Hero Header ── */
-.alpha-header {{
-    background: {header_bg};
-    border: 1px solid rgba(96, 165, 250, 0.35);
-    border-radius: 16px;
-    padding: 18px 26px;
-    margin-bottom: 14px;
-    box-shadow: 0 8px 30px rgba(15, 23, 42, 0.25);
-    animation: fadeInDown 0.35s ease;
+/* ── Inputs, Textareas, Selectboxes, Popovers ── */
+.stTextInput input,
+.stNumberInput input,
+.stTextArea textarea {{
+    background: {t["bg_input"]} !important;
+    color: {t["text_primary"]} !important;
+    border: 1px solid {t["border"]} !important;
+    border-radius: 8px !important;
 }}
-.alpha-header h1 {{
-    color: #ffffff !important;
-    font-size: 1.85rem;
-    font-weight: 700;
-    margin: 0;
-    letter-spacing: -0.4px;
+.stTextInput input::placeholder,
+.stTextArea textarea::placeholder {{
+    color: {t["text_muted"]} !important;
+    opacity: 0.85;
 }}
-.alpha-header p {{
-    color: #dbeafe !important;
-    margin: 4px 0 0 0;
+.stTextInput input:focus,
+.stNumberInput input:focus,
+.stTextArea textarea:focus {{
+    border-color: {t["accent"]} !important;
+    box-shadow: 0 0 0 2px {t["accent_soft"]} !important;
+}}
+
+[data-baseweb="select"] > div {{
+    background: {t["bg_input"]} !important;
+    color: {t["text_primary"]} !important;
+    border-color: {t["border"]} !important;
+    border-radius: 8px !important;
+}}
+[data-baseweb="select"] span,
+[data-baseweb="select"] div,
+[data-baseweb="select"] svg {{
+    color: {t["text_primary"]} !important;
+    fill: {t["text_primary"]} !important;
+}}
+[data-baseweb="popover"],
+[data-baseweb="menu"],
+ul[role="listbox"] {{
+    background: {t["bg_surface"]} !important;
+    color: {t["text_primary"]} !important;
+    border: 1px solid {t["border"]} !important;
+    border-radius: 8px !important;
+}}
+ul[role="listbox"] li,
+[role="option"] {{
+    background: {t["bg_surface"]} !important;
+    color: {t["text_primary"]} !important;
+}}
+ul[role="listbox"] li:hover,
+[role="option"]:hover,
+[aria-selected="true"] {{
+    background: {t["bg_hover"]} !important;
+    color: {t["text_primary"]} !important;
+}}
+
+/* ── Expanders ── */
+[data-testid="stExpander"] {{
+    background: {t["bg_surface"]} !important;
+    border: 1px solid {t["border"]} !important;
+    border-radius: 10px !important;
+    margin-bottom: 8px;
+}}
+[data-testid="stExpander"] summary,
+[data-testid="stExpander"] summary span,
+[data-testid="stExpander"] summary p {{
+    color: {t["text_primary"]} !important;
+    font-weight: 500;
+}}
+[data-testid="stExpander"] details {{
+    background: {t["bg_surface"]} !important;
+}}
+
+/* ── Tabs ── */
+[data-testid="stTabs"] button[role="tab"] {{
+    color: {t["text_muted"]} !important;
+    background: transparent !important;
+    border-bottom: 2px solid transparent !important;
+    font-weight: 500;
+    padding: 8px 14px;
+}}
+[data-testid="stTabs"] button[role="tab"][aria-selected="true"] {{
+    color: {t["accent_text"]} !important;
+    border-bottom: 2px solid {t["accent"]} !important;
+    font-weight: 600;
+}}
+
+/* ── Radio & Checkbox ── */
+[data-testid="stRadio"] label p,
+[data-testid="stCheckbox"] label p {{
+    color: {t["text_primary"]} !important;
     font-size: 0.88rem;
 }}
-.badge {{
+
+/* ── Buttons ── */
+.stButton > button,
+.stFormSubmitButton > button,
+.stDownloadButton > button {{
+    border-radius: 8px !important;
+    font-weight: 600 !important;
+    font-size: 0.86rem !important;
+    padding: 7px 14px !important;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}}
+.stButton > button[kind="primary"],
+.stFormSubmitButton > button[kind="primary"],
+.stFormSubmitButton > button:not([kind="secondary"]) {{
+    background: {t["accent"]} !important;
+    color: #ffffff !important;
+    border: 1px solid {t["accent"]} !important;
+}}
+.stButton > button[kind="primary"]:hover,
+.stFormSubmitButton > button:hover {{
+    background: {t["accent_hover"]} !important;
+    border-color: {t["accent_hover"]} !important;
+}}
+.stButton > button[kind="secondary"],
+.stDownloadButton > button {{
+    background: {t["bg_surface"]} !important;
+    color: {t["text_primary"]} !important;
+    border: 1px solid {t["border_strong"]} !important;
+}}
+.stButton > button[kind="secondary"]:hover,
+.stDownloadButton > button:hover {{
+    background: {t["bg_hover"]} !important;
+    border-color: {t["accent"]} !important;
+    color: {t["accent_text"]} !important;
+}}
+
+/* ── Tables / DataFrames ── */
+[data-testid="stDataFrame"],
+[data-testid="stTable"] {{
+    background: {t["bg_surface"]} !important;
+    border: 1px solid {t["border"]} !important;
+    border-radius: 10px !important;
+    overflow: hidden;
+}}
+[data-testid="stTable"] table,
+[data-testid="stTable"] th,
+[data-testid="stTable"] td {{
+    background: {t["bg_surface"]} !important;
+    color: {t["text_primary"]} !important;
+    border-color: {t["border"]} !important;
+}}
+
+/* ── Alerts, Notices, Chat Messages ── */
+[data-testid="stAlert"] {{
+    background: {t["bg_surface"]} !important;
+    color: {t["text_primary"]} !important;
+    border: 1px solid {t["border"]} !important;
+    border-radius: 10px !important;
+}}
+[data-testid="stChatMessage"] {{
+    background: {t["bg_surface"]} !important;
+    border: 1px solid {t["border"]} !important;
+    border-radius: 10px !important;
+    padding: 12px 14px !important;
+}}
+[data-testid="stChatMessage"] p,
+[data-testid="stChatMessage"] li {{
+    color: {t["text_primary"]} !important;
+}}
+
+/* ── Code Blocks ── */
+pre, code, [data-testid="stCodeBlock"] {{
+    background: {t["bg_surface_alt"]} !important;
+    color: {t["text_primary"]} !important;
+    border-color: {t["border"]} !important;
+}}
+
+/* ── Forms ── */
+[data-testid="stForm"] {{
+    background: transparent !important;
+    border: none !important;
+    padding: 0 !important;
+}}
+
+/* ── Custom Reusable Classes ── */
+.aa-header {{
+    background: {t["bg_header"]};
+    border-radius: 14px;
+    padding: 18px 24px;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    box-shadow: {t["shadow"]};
+}}
+.aa-header h1 {{
+    color: #ffffff !important;
+    font-size: 1.55rem;
+    font-weight: 700;
+    margin: 0;
+}}
+.aa-header .aa-sub {{
+    color: rgba(255, 255, 255, 0.85) !important;
+    font-size: 0.84rem;
+    margin-top: 2px;
+}}
+.aa-version {{
     display: inline-block;
-    background: rgba(255, 255, 255, 0.16);
-    color: #ffffff;
-    border: 1px solid rgba(255, 255, 255, 0.32);
+    background: rgba(255, 255, 255, 0.18);
+    color: #ffffff !important;
+    border: 1px solid rgba(255, 255, 255, 0.3);
     border-radius: 999px;
-    padding: 2px 10px;
-    font-size: 0.72rem;
+    padding: 1px 9px;
+    font-size: 0.7rem;
     font-weight: 600;
     margin-left: 8px;
     vertical-align: middle;
 }}
-
-/* ── Stepper ── */
-.stepper-wrap {{
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 5px;
-    background: {stepper_bg};
-    border: 1px solid {border};
-    border-radius: 12px;
-    padding: 9px 12px;
-    margin-bottom: 12px;
-    flex-wrap: wrap;
-}}
-.step-item {{
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    padding: 4px 9px;
+.aa-user-chip {{
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    color: #ffffff !important;
     border-radius: 999px;
-    font-size: 0.75rem;
-    font-weight: 600;
-    border: 1px solid transparent;
-    white-space: nowrap;
-    transition: all 0.2s ease;
-}}
-.step-done {{
-    background: rgba(16, 185, 129, 0.15);
-    color: #10b981;
-    border-color: rgba(16, 185, 129, 0.35);
-}}
-.step-running {{
-    background: rgba(59, 130, 246, 0.18);
-    color: #3b82f6;
-    border-color: rgba(59, 130, 246, 0.5);
-}}
-.step-pending {{
-    background: rgba(148, 163, 184, 0.08);
-    color: {text_muted};
-    border-color: {border_soft};
-}}
-.step-arrow {{
-    color: {text_muted};
+    padding: 5px 12px;
     font-size: 0.8rem;
-    font-weight: 700;
+    font-weight: 600;
 }}
 
-/* ── Cards ── */
-.welcome-card {{
-    background: {card_bg};
-    border: 1px solid {border};
-    border-radius: 14px;
-    padding: 22px 26px 16px 26px;
-    margin-bottom: 14px;
+.aa-card {{
+    background: {t["bg_surface"]};
+    border: 1px solid {t["border"]};
+    border-radius: 12px;
+    padding: 14px 16px;
+    box-shadow: {t["shadow"]};
 }}
-.welcome-card h2 {{
-    color: {text_primary};
-    font-size: 1.32rem;
-    font-weight: 700;
-    margin: 0 0 8px 0;
-}}
-.welcome-card p {{
-    color: {text_secondary};
-    font-size: 0.92rem;
-    margin: 0 0 10px 0;
-    line-height: 1.55;
-}}
-
-.metric-card {{
-    background: {card_bg};
-    border: 1px solid {border};
+.aa-kpi {{
+    background: {t["bg_surface"]};
+    border: 1px solid {t["border"]};
     border-radius: 12px;
     padding: 13px 15px;
-    text-align: center;
-    transition: transform 0.16s ease, box-shadow 0.16s ease;
+    text-align: left;
 }}
-.metric-card:hover {{
-    transform: translateY(-2px);
-    box-shadow: 0 8px 22px rgba(37, 99, 235, 0.16);
-}}
-.metric-card .label {{
-    color: {text_muted};
-    font-size: 0.69rem;
-    font-weight: 700;
+.aa-kpi-label {{
+    color: {t["text_muted"]};
+    font-size: 0.71rem;
+    font-weight: 600;
     text-transform: uppercase;
-    letter-spacing: 0.7px;
+    letter-spacing: 0.05em;
     margin-bottom: 4px;
 }}
-.metric-card .value {{
-    color: {text_primary};
-    font-size: 1.22rem;
+.aa-kpi-value {{
+    color: {t["text_primary"]};
+    font-size: 1.28rem;
     font-weight: 700;
     line-height: 1.2;
 }}
-.metric-card .sub {{
-    color: #3b82f6;
-    font-size: 0.74rem;
+.aa-kpi-sub {{
+    color: {t["text_muted"]};
+    font-size: 0.76rem;
     margin-top: 3px;
-    font-weight: 500;
 }}
-.delta-pos {{ color: #10b981 !important; font-weight: 600; }}
-.delta-neg {{ color: #ef4444 !important; font-weight: 600; }}
+.aa-pos {{ color: {t["success"]} !important; font-weight: 600; }}
+.aa-neg {{ color: {t["danger"]} !important; font-weight: 600; }}
 
-/* ── Bull vs Bear Cards ── */
-.bull-card {{
-    background: rgba(16, 185, 129, 0.08);
-    border: 1px solid rgba(16, 185, 129, 0.35);
-    border-radius: 12px;
-    padding: 16px 18px;
-    color: {text_primary};
+.aa-section-title {{
+    color: {t["text_primary"]};
+    font-size: 0.96rem;
+    font-weight: 700;
+    margin: 16px 0 8px 0;
+    padding-bottom: 6px;
+    border-bottom: 1px solid {t["border"]};
 }}
-.bear-card {{
-    background: rgba(239, 68, 68, 0.08);
-    border: 1px solid rgba(239, 68, 68, 0.35);
-    border-radius: 12px;
-    padding: 16px 18px;
-    color: {text_primary};
+.aa-sidebar-label {{
+    color: {t["text_muted"]};
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin: 12px 0 5px 0;
 }}
 
-/* ── Health Badges ── */
-.health-row {{
-    display: flex;
-    flex-wrap: wrap;
-    gap: 7px;
-    align-items: center;
-    margin: 6px 0 10px 0;
+.aa-memo {{
+    background: {t["bg_surface"]};
+    border: 1px solid {t["border"]};
+    border-radius: 12px;
+    padding: 22px 26px;
+    color: {t["text_primary"]};
+    line-height: 1.68;
 }}
-.health-badge {{
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
+.aa-memo table {{
+    width: 100%;
+    border-collapse: collapse;
+    margin: 10px 0;
+}}
+.aa-memo th, .aa-memo td {{
+    border: 1px solid {t["border"]};
+    padding: 7px 10px;
+    color: {t["text_primary"]};
+}}
+.aa-memo th {{
+    background: {t["bg_surface_alt"]};
+}}
+
+.aa-banner-info {{
+    background: {t["accent_soft"]};
+    border: 1px solid {t["border_strong"]};
+    color: {t["text_primary"]};
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-size: 0.85rem;
+    margin-bottom: 10px;
+}}
+.aa-banner-warn {{
+    background: {t["warning_soft"]};
+    border: 1px solid {t["warning"]};
+    color: {t["text_primary"]};
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-size: 0.84rem;
+    margin-bottom: 10px;
+}}
+
+.aa-pill {{
+    display: inline-block;
     padding: 3px 10px;
     border-radius: 999px;
     font-size: 0.74rem;
     font-weight: 600;
-    border: 1px solid transparent;
-}}
-.hb-live {{ background: rgba(16, 185, 129, 0.14); color: #10b981; border-color: rgba(16, 185, 129, 0.38); }}
-.hb-mock {{ background: rgba(245, 158, 11, 0.14); color: #d97706; border-color: rgba(245, 158, 11, 0.38); }}
-.hb-failed {{ background: rgba(239, 68, 68, 0.14); color: #ef4444; border-color: rgba(239, 68, 68, 0.38); }}
-
-.pill-approved {{
-    display: inline-block;
-    background: rgba(16, 185, 129, 0.16);
-    color: #10b981;
-    border: 1px solid rgba(16, 185, 129, 0.42);
-    border-radius: 999px;
-    padding: 3px 12px;
-    font-size: 0.76rem;
-    font-weight: 700;
-}}
-.pill-revise {{
-    display: inline-block;
-    background: rgba(245, 158, 11, 0.16);
-    color: #d97706;
-    border: 1px solid rgba(245, 158, 11, 0.42);
-    border-radius: 999px;
-    padding: 3px 12px;
-    font-size: 0.76rem;
-    font-weight: 700;
-}}
-
-/* ── Sidebar Nodes ── */
-.node-row {{
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 5px 10px;
-    border-radius: 7px;
-    background: rgba(148, 163, 184, 0.06);
+    margin-right: 6px;
     margin-bottom: 4px;
-    border: 1px solid {border_soft};
 }}
-.node-left {{ display: flex; align-items: center; gap: 7px; }}
-.node-dot-done {{ color: #10b981; font-size: 0.88rem; font-weight: 700; }}
-.node-dot-run {{ color: #3b82f6; font-size: 0.88rem; font-weight: 700; }}
-.node-dot-pending {{ color: {text_muted}; font-size: 0.88rem; }}
-.node-label {{ color: {text_secondary}; font-size: 0.78rem; font-weight: 500; }}
-.node-time {{ color: {text_muted}; font-size: 0.70rem; font-weight: 600; }}
+.aa-pill-ok {{ background: {t["success_soft"]}; color: {t["success"]}; border: 1px solid {t["success"]}; }}
+.aa-pill-warn {{ background: {t["warning_soft"]}; color: {t["warning"]}; border: 1px solid {t["warning"]}; }}
+.aa-pill-err {{ background: {t["danger_soft"]}; color: {t["danger"]}; border: 1px solid {t["danger"]}; }}
+.aa-pill-accent {{ background: {t["accent_soft"]}; color: {t["accent_text"]}; border: 1px solid {t["accent"]}; }}
 
-/* ── Section Header ── */
-.section-header {{
-    color: #3b82f6;
-    font-size: 0.73rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 1.05px;
-    margin: 14px 0 8px 0;
-    padding-bottom: 5px;
-    border-bottom: 1px solid {border};
+.aa-bull {{
+    background: {t["success_soft"]};
+    border: 1px solid {t["success"]};
+    border-radius: 10px;
+    padding: 12px 15px;
+    color: {t["text_primary"]};
+    margin-bottom: 8px;
 }}
-
-/* ── Memo Container ── */
-.memo-container {{
-    background: {memo_bg};
-    border: 1px solid {border};
-    border-radius: 12px;
-    padding: 22px 26px;
-    line-height: 1.7;
-    color: {memo_text};
+.aa-bear {{
+    background: {t["danger_soft"]};
+    border: 1px solid {t["danger"]};
+    border-radius: 10px;
+    padding: 12px 15px;
+    color: {t["text_primary"]};
+    margin-bottom: 8px;
 }}
 
-/* ── Info / Warn Boxes ── */
-.info-box {{
-    background: {info_bg};
-    border: 1px solid rgba(59, 130, 246, 0.34);
-    border-radius: 9px;
-    padding: 10px 14px;
-    color: {info_text};
-    font-size: 0.84rem;
-    margin-bottom: 10px;
-}}
-.warn-box {{
-    background: {warn_bg};
-    border: 1px solid rgba(234, 179, 8, 0.36);
-    border-radius: 9px;
-    padding: 10px 14px;
-    color: {warn_text};
-    font-size: 0.84rem;
-    margin-bottom: 10px;
-}}
-
-/* ── Workflow Footer ── */
-.workflow-footer {{
-    margin-top: 22px;
-    padding: 11px 16px;
-    background: {stepper_bg};
-    border: 1px solid {border};
-    border-radius: 12px;
+.aa-auth-wrap {{
+    background: {t["bg_surface"]};
+    border: 1px solid {t["border"]};
+    border-radius: 16px;
+    padding: 28px 30px;
+    box-shadow: {t["shadow"]};
+    margin-bottom: 14px;
     text-align: center;
-    color: {text_secondary};
-    font-size: 0.82rem;
-    font-weight: 500;
-}}
-.wf-pill {{
-    display: inline-block;
-    background: rgba(59, 130, 246, 0.14);
-    color: {info_text};
-    border: 1px solid rgba(59, 130, 246, 0.32);
-    border-radius: 999px;
-    padding: 2px 9px;
-    margin: 2px 2px;
-    font-size: 0.74rem;
-    font-weight: 600;
 }}
 
-/* ── Buttons & Inputs ── */
-.stButton > button {{
-    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
-    color: #ffffff;
-    border: none;
-    border-radius: 9px;
-    padding: 8px 14px;
-    font-size: 0.86rem;
-    font-weight: 600;
-    transition: all 0.16s ease;
-}}
-.stButton > button:hover {{
-    background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
-    box-shadow: 0 4px 16px rgba(37, 99, 235, 0.35);
-}}
-button[kind="secondary"] {{
-    background: {sec_btn_bg} !important;
-    border: 1px solid {sec_btn_border} !important;
-    color: {sec_btn_text} !important;
-}}
-button[kind="secondary"]:hover {{
-    border-color: #3b82f6 !important;
-}}
-.stTextInput > div > div > input {{
-    background: {input_bg};
-    border: 1px solid {border};
-    color: {text_primary};
-    border-radius: 8px;
-}}
-
-@keyframes fadeInDown {{
-    from {{ opacity: 0; transform: translateY(-6px); }}
-    to {{ opacity: 1; transform: translateY(0); }}
-}}
-
-/* Responsive adjustments */
-@media (max-width: 768px) {{
-    .alpha-header {{ padding: 14px 16px; }}
-    .alpha-header h1 {{ font-size: 1.35rem; }}
-    .metric-card .value {{ font-size: 1.05rem; }}
-    .stepper-wrap {{ justify-content: flex-start; }}
-}}
-
-hr {{ border-color: {border} !important; }}
+hr {{ border-color: {t["border"]} !important; }}
 #MainMenu, footer {{ visibility: hidden; }}
-header[data-testid="stHeader"] {{ background: transparent; }}
+
+@media (max-width: 768px) {{
+    .aa-header {{ padding: 14px 16px; }}
+    .aa-header h1 {{ font-size: 1.25rem; }}
+    .aa-kpi-value {{ font-size: 1.08rem; }}
+    .aa-memo {{ padding: 14px 16px; }}
+}}
 </style>
 """
