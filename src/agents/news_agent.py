@@ -93,11 +93,35 @@ def run_news_agent(ticker: str, days: int = 7) -> dict:
 
     digest_text = "\n\n".join(digest_parts)
 
+    # Explainable sentiment summary
+    pos_count = sum(1 for it in structured_items if it["sentiment"] == "Positive")
+    neg_count = sum(1 for it in structured_items if it["sentiment"] in ("Cautious", "Negative"))
+    neu_count = sum(1 for it in structured_items if it["sentiment"] == "Neutral")
+    total = max(len(structured_items), 1)
+    sentiment_score = round(((pos_count - neg_count) / total) * 100)
+    if sentiment_score >= 20:
+        sentiment_label = "Positive"
+    elif sentiment_score <= -20:
+        sentiment_label = "Negative"
+    else:
+        sentiment_label = "Neutral"
+    major_events = [it for it in structured_items if it["relevance"] == "High"]
+
     return {
         "success": True,
         "source_mode": source_mode,
         "source_reason": source_reason,
         "lookback_days": days,
         "digest": digest_text,
-        "items": structured_items
+        "items": structured_items,
+        "sentiment_summary": {
+            "positive": pos_count,
+            "negative": neg_count,
+            "neutral": neu_count,
+            "total": len(structured_items),
+            "score": sentiment_score,
+            "label": sentiment_label,
+            "major_events_count": len(major_events),
+        },
+        "major_events": major_events,
     }

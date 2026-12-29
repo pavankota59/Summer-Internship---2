@@ -144,13 +144,14 @@ def _maybe_generate_gemini_thesis(
     critic_feedback: List[str],
     report_depth: str,
     risk_tone: str,
+    ai_model: str = "gemini-2.5-flash",
 ) -> Tuple[str | None, str, str]:
     """
     Optionally generates the Executive Summary narrative via Gemini when GOOGLE_API_KEY
     is configured (and not inside automated pytest runs).
     """
-    if os.getenv("PYTEST_CURRENT_TEST"):
-        return None, "mock", "Template mode during automated tests"
+    if os.getenv("PYTEST_CURRENT_TEST") or ai_model == "Template Only":
+        return None, "mock", "Template mode active"
 
     api_key = os.getenv("GOOGLE_API_KEY")
     if not api_key:
@@ -190,7 +191,7 @@ def _maybe_generate_gemini_thesis(
         )
 
         llm = ChatGoogleGenerativeAI(
-            model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
+            model=ai_model or os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
             google_api_key=api_key,
             temperature=0.2,
             max_retries=1,
@@ -222,6 +223,10 @@ def run_writer(inputs: Dict[str, Any]) -> Dict[str, Any]:
     lookback_days = int(inputs.get("news_lookback_days") or news_data.get("lookback_days") or 7)
     report_depth = inputs.get("report_depth") or "Deep-Dive Memo"
     risk_tone = inputs.get("risk_tone") or "Balanced"
+    ai_model = inputs.get("ai_model") or "gemini-2.5-flash"
+    bull_case = inputs.get("bull_case") or {}
+    bear_case = inputs.get("bear_case") or {}
+    synthesis = inputs.get("synthesis") or {}
     tone_info = _risk_tone_profile(risk_tone)
 
     # Company details
@@ -250,6 +255,12 @@ def run_writer(inputs: Dict[str, Any]) -> Dict[str, Any]:
     prof_margin = _format_pct(ratios.get("profit_margin"))
     rev_growth = _format_pct(ratios.get("revenue_growth"))
     ebitda_growth = _format_pct(ratios.get("ebitda_growth"))
+    eps_val = _format_currency(ratios.get("eps"), is_indian)
+    total_rev = _format_currency(ratios.get("total_revenue"), is_indian)
+    net_profit = _format_currency(ratios.get("net_income"), is_indian)
+    total_debt = _format_currency(ratios.get("total_debt"), is_indian)
+    div_yield = _format_pct(ratios.get("dividend_yield"))
+    tech = raw_fin.get("technicals") or {}
 
     metrics_snapshot = (
         f"Price: {cur_price} | 52W Range: {low_52w} – {high_52w} | 1Y Return: {ret_1y} | "
@@ -273,6 +284,7 @@ def run_writer(inputs: Dict[str, Any]) -> Dict[str, Any]:
         critic_feedback=critic_feedback,
         report_depth=report_depth,
         risk_tone=risk_tone,
+        ai_model=ai_model,
     )
 
     if gemini_thesis:
@@ -333,8 +345,14 @@ The Financial Data Agent pulled primary fundamentals and valuation metrics:{miss
 | **Trailing P/E** | {pe} | **Price-to-Book** | {pb} |
 | **EV/EBITDA** | {ev_ebitda} | **Debt-to-Equity** | {d_to_e} |
 | **Operating Margin** | {op_margin} | **Profit Margin** | {prof_margin} |
+| **EPS** | {eps_val} | **Dividend Yield** | {div_yield} |
+| **Total Revenue** | {total_rev} | **Net Profit** | {net_profit} |
+| **Total Debt** | {total_debt} | **Technical Signal** | {tech.get('signal', 'N/A')} |
 | **Revenue Growth (YoY)** | {rev_growth} | **EBITDA Growth (YoY)** | {ebitda_growth} |
-{business_overview}"""
+{business_overview}
+### Technical Analysis Snapshot
+- **SMA-20**: {tech.get('sma_20', 'N/A')} | **SMA-50**: {tech.get('sma_50', 'N/A')} | **RSI-14**: {tech.get('rsi_14', 'N/A')} | **Annualized Volatility**: {f"{tech['volatility_pct']:.2f}%" if tech.get('volatility_pct') is not None else 'N/A'} | **Trend Signal**: **{tech.get('signal', 'N/A')}**
+"""
 
     web_section_parts = ["\n## 3. Competitive Positioning & Market Dynamics"]
     if web_research and isinstance(web_research, list) and len(web_research) > 0:
@@ -392,7 +410,27 @@ The Financial Data Agent pulled primary fundamentals and valuation metrics:{miss
             "3. **Currency & Rate Exposure**: FX volatility affecting international revenue translation and discount rates."
         )
 
-    risk_section = f"""
+    # Bull vs Bear section (included when Bull/Bear analysis ran)
+    bull_bear_section = ""
+    if bull_case or bear_case:
+        bull_lines = "\n".join(f"- {p}" for p in (bull_case.get("points") or ["No distinct bull signals flagged."]))
+        bear_lines = "\n".join(f"- {p}" for p in (bear_case.get("points") or ["No distinct bear signals flagged."]))
+        synth_summary = synthesis.get("summary") or ""
+        synth_stance = synthesis.get("stance") or "Balanced / Neutral"
+        bull_bear_section = f"""
+## Bull vs Bear Analysis & Balanced Synthesis
+
+### Bull Case *(Score: {bull_case.get('score', 'N/A')}/100)*
+{bull_lines}
+
+### Bear Case *(Score: {bear_case.get('score', 'N/A')}/100)*
+{bear_lines}
+
+### Final Synthesis — *{synth_stance}*
+{synth_summary}
+"""
+
+    risk_section = f"""{bull_bear_section}
 ## 5. Key Investment Risks & Recommendation
 
 ### Key Risks

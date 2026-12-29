@@ -114,13 +114,18 @@ def run_financial_data_agent(ticker_symbol: str) -> dict:
     metric_labels = {
         "market_cap": "Market Cap",
         "pe_ratio": "P/E Ratio",
+        "eps": "EPS",
         "pb_ratio": "P/B Ratio",
         "ev_ebitda": "EV/EBITDA",
+        "total_revenue": "Total Revenue",
+        "net_income": "Net Profit",
+        "total_debt": "Total Debt",
         "debt_to_equity": "Debt-to-Equity",
         "profit_margin": "Profit Margin",
         "operating_margin": "Operating Margin",
         "revenue_growth": "Revenue Growth (YoY)",
         "ebitda_growth": "EBITDA Growth (YoY)",
+        "dividend_yield": "Dividend Yield",
     }
     missing_metrics = [
         label for key, label in metric_labels.items()
