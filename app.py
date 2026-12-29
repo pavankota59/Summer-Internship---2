@@ -140,10 +140,11 @@ def cached_quick_lookup(query: str) -> Dict[str, Any]:
 
 # ── Constants & Per-User Session State ─────────────────────────────────────────
 NAV_ITEMS = [
-    "Research Dashboard",
+    "Dashboard",
     "Compare Stocks",
-    "Portfolio Analyzer",
-    "Watchlist & History",
+    "Portfolio",
+    "Watchlist",
+    "Research History",
 ]
 
 SAMPLE_TICKERS = [
@@ -534,28 +535,35 @@ with st.sidebar:
         update_user_theme(user_id, new_theme)
         st.rerun()
 
-    # Organized Advanced Settings (collapsed by default)
-    st.markdown('<div class="aa-sidebar-label">Settings</div>', unsafe_allow_html=True)
-    with st.expander("AI Model Settings", expanded=False):
+    # Organized "More" section (matches v2.0 concept)
+    st.markdown('<div class="aa-sidebar-label">More</div>', unsafe_allow_html=True)
+    with st.expander("Advanced Settings", expanded=False):
         ai_model = st.selectbox(
-            "Model",
+            "AI Model",
             ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash", "Template Only"],
             index=0,
             help="Select the Gemini model used for synthesis and chat.",
         )
-
-    with st.expander("Agent Configuration", expanded=False):
         enable_web = st.checkbox("Web Research (Tavily)", value=True)
         enable_news = st.checkbox("News & Sentiment (NewsAPI)", value=True)
         enable_bull_bear = st.checkbox("Bull vs Bear Synthesis", value=True)
-
-    with st.expander("Research Preferences", expanded=False):
         report_depth = st.selectbox("Report depth", ["Deep-Dive Memo", "Brief Summary"], index=0)
         risk_tone = st.selectbox("Risk tone", ["Balanced", "Conservative", "Growth-Focused"], index=0)
         news_win = st.selectbox("News lookback", ["7 days", "14 days", "30 days"], index=0)
         news_lookback_days = int(news_win.split()[0])
 
-    with st.expander("API & Data Sources", expanded=False):
+    with st.expander("Agent Activity", expanded=False):
+        _ar = st.session_state.get("active_run")
+        _act = ((_ar.get("state") or {}).get("activity") or []) if _ar else []
+        if _act:
+            for item in _act:
+                _st = item.get("status", "pending")
+                _dot = "🟢" if _st == "completed" else ("🔴" if _st == "failed" else "⚪")
+                st.caption(f"{_dot} **{item.get('agent')}** ({item.get('seconds', 0):.2f}s) — {item.get('detail', '')}")
+        else:
+            st.caption("Run an analysis to inspect live agent timings and status.")
+
+    with st.expander("API Configuration", expanded=False):
         st.markdown(
             f"- yFinance: **Public**\n"
             f"- Tavily: **{'Configured' if os.getenv('TAVILY_API_KEY') else 'Fallback'}**\n"
@@ -570,8 +578,8 @@ with st.sidebar:
             cached_quick_lookup.clear()
             st.success("Cache cleared.")
 
-    # Account & Profile section
-    st.markdown('<div class="aa-sidebar-label">Account</div>', unsafe_allow_html=True)
+    # Account & Profile anchored at bottom
+    st.markdown('<div class="aa-sidebar-label">User Profile</div>', unsafe_allow_html=True)
     with st.expander(f"{current_user['full_name']}", expanded=False):
         st.caption(current_user["email"])
         with st.form("profile_form"):
@@ -706,13 +714,38 @@ if nav_page == NAV_ITEMS[0]:
     if active_run is None:
         st.markdown(
             """
-            <div class="aa-card" style="margin-top:12px;">
-                <h3 style="margin:0 0 6px 0;">Start your equity research</h3>
-                <p style="margin:0;">Enter a company name or ticker above, or select a sample stock to generate fundamentals, interactive price charts, Bull vs Bear synthesis, sentiment scoring, and downloadable reports.</p>
+            <div class="aa-card" style="margin-top:12px; margin-bottom:12px;">
+                <h3 style="margin:0 0 6px 0;">Workspace</h3>
+                <p style="margin:0;">Search any company or ticker above, or jump directly to a tool below.</p>
             </div>
             """,
             unsafe_allow_html=True,
         )
+        # Clean 2x2 Navigation Hub matching the v2.0 concept layout
+        r1c1, r1c2 = st.columns(2)
+        with r1c1:
+            st.markdown('<div class="aa-kpi"><div class="aa-kpi-value" style="font-size:1.08rem;">Compare Stocks</div><div class="aa-kpi-sub">Compare companies side by side</div></div>', unsafe_allow_html=True)
+            if st.button("Open Compare Stocks", key="hub_cmp", use_container_width=True, type="secondary"):
+                st.session_state.nav_page = NAV_ITEMS[1]
+                st.rerun()
+        with r1c2:
+            st.markdown('<div class="aa-kpi"><div class="aa-kpi-value" style="font-size:1.08rem;">Portfolio</div><div class="aa-kpi-sub">Analyze investments &amp; risk</div></div>', unsafe_allow_html=True)
+            if st.button("Open Portfolio", key="hub_port", use_container_width=True, type="secondary"):
+                st.session_state.nav_page = NAV_ITEMS[2]
+                st.rerun()
+
+        st.markdown("<div style='height:8px;'></div>", unsafe_allow_html=True)
+        r2c1, r2c2 = st.columns(2)
+        with r2c1:
+            st.markdown('<div class="aa-kpi"><div class="aa-kpi-value" style="font-size:1.08rem;">Watchlist</div><div class="aa-kpi-sub">Saved companies &amp; prices</div></div>', unsafe_allow_html=True)
+            if st.button("Open Watchlist", key="hub_wl", use_container_width=True, type="secondary"):
+                st.session_state.nav_page = NAV_ITEMS[3]
+                st.rerun()
+        with r2c2:
+            st.markdown('<div class="aa-kpi"><div class="aa-kpi-value" style="font-size:1.08rem;">Research History</div><div class="aa-kpi-sub">Previous reports &amp; exports</div></div>', unsafe_allow_html=True)
+            if st.button("Open Research History", key="hub_hist", use_container_width=True, type="secondary"):
+                st.session_state.nav_page = NAV_ITEMS[4]
+                st.rerun()
     else:
         state = active_run["state"]
         run_id = active_run["id"]
@@ -1107,10 +1140,10 @@ elif nav_page == NAV_ITEMS[2]:
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# PAGE 4: WATCHLIST & HISTORY (Private per User)
+# PAGE 4: WATCHLIST (Private per User)
 # ══════════════════════════════════════════════════════════════════════════════
-else:
-    st.markdown('<div class="aa-section-title">Your Watchlist</div>', unsafe_allow_html=True)
+elif nav_page == NAV_ITEMS[3]:
+    st.markdown('<div class="aa-section-title">Saved Companies</div>', unsafe_allow_html=True)
     with st.form("wl_add_form", clear_on_submit=True):
         wc1, wc2 = st.columns([4.5, 1.5])
         with wc1:
@@ -1147,8 +1180,15 @@ else:
                     remove_user_watchlist(user_id, sym)
                     st.session_state.watchlist.remove(sym)
                     st.rerun()
+    else:
+        st.info("Your watchlist is empty. Add a company above to start tracking it.")
 
-    st.markdown('<div class="aa-section-title">Saved Research Reports</div>', unsafe_allow_html=True)
+
+# ══════════════════════════════════════════════════════════════════════════════
+# PAGE 5: RESEARCH HISTORY (Private per User)
+# ══════════════════════════════════════════════════════════════════════════════
+else:
+    st.markdown('<div class="aa-section-title">Previous Reports</div>', unsafe_allow_html=True)
     filt = st.text_input("Filter reports", placeholder="Search ticker or company…")
     reports = [
         r for r in st.session_state.run_history
