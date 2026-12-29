@@ -4,7 +4,7 @@
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue?logo=python)](https://python.org)
 [![LangGraph](https://img.shields.io/badge/LangGraph-0.2-green)](https://github.com/langchain-ai/langgraph)
-[![Streamlit](https://img.shields.io/badge/Streamlit-Dashboard-red?logo=streamlit)](https://streamlit.io)
+[![Streamlit](https://img.shields.io/badge/Streamlit-Live%20App-red?logo=streamlit)](https://alphaagents.streamlit.app/)
 [![Tests](https://img.shields.io/badge/Tests-21%20Passed-brightgreen)](tests/)
 [![License](https://img.shields.io/badge/License-MIT-yellow)](LICENSE)
 
@@ -20,12 +20,16 @@ Institutional equity research typically takes analysts 4–8 hours per stock. Al
 
 ## Live Demo
 
+**Live App:** https://alphaagents.streamlit.app/
+
+Or run it locally:
+
 ```bash
 # Launch the Streamlit dashboard
 streamlit run app.py
 ```
 
-Open **http://localhost:8501**, pick a company, click **Run Research Workflow** — and get a full investment memo.
+Open **http://localhost:8501**, sign in, pick a company, click **Analyze** — and get a full investment memo.
 
 ---
 
