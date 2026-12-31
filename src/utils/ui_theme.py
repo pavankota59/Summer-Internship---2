@@ -142,21 +142,39 @@ html, body, [class*="css"], .stApp {{
     color: {t["text_secondary"]};
 }}
 
-/* ── Sidebar ── */
+/* ── Sidebar collapsed/hidden cleanly for top-nav SaaS layout ── */
 section[data-testid="stSidebar"] {{
     background: {t["bg_sidebar"]} !important;
     border-right: 1px solid {t["border"]} !important;
 }}
-section[data-testid="stSidebar"] > div:first-child {{
-    padding-top: 0.75rem;
+.block-container {{
+    padding-top: 1.25rem !important;
+    padding-bottom: 2.25rem !important;
+    max-width: 1280px !important;
 }}
-section[data-testid="stSidebar"] p,
-section[data-testid="stSidebar"] span,
-section[data-testid="stSidebar"] label,
-section[data-testid="stSidebar"] h1,
-section[data-testid="stSidebar"] h2,
-section[data-testid="stSidebar"] h3 {{
+/* Consistent refined card border */
+.aa-card, .aa-kpi, .aa-memo, .aa-auth-wrap {{
+    border-color: {"rgba(255,255,255,0.10)" if t["name"] == "Dark" else t["border"]} !important;
+}}
+/* Popover styling */
+[data-testid="stPopover"] > button {{
+    background: {t["bg_surface"]} !important;
     color: {t["text_primary"]} !important;
+    border: 1px solid {"rgba(255,255,255,0.14)" if t["name"] == "Dark" else t["border_strong"]} !important;
+    border-radius: 8px !important;
+    font-weight: 600 !important;
+    font-size: 0.82rem !important;
+}}
+[data-testid="stPopoverBody"] {{
+    background: {t["bg_surface"]} !important;
+    border: 1px solid {"rgba(255,255,255,0.12)" if t["name"] == "Dark" else t["border"]} !important;
+    border-radius: 12px !important;
+}}
+/* Subtle top nav bar divider */
+.aa-topnav-divider {{
+    height: 1px;
+    background: {"rgba(255,255,255,0.08)" if t["name"] == "Dark" else t["border"]};
+    margin: 6px 0 18px 0;
 }}
 
 /* ── Inputs, Textareas, Selectboxes, Popovers ── */

@@ -1,6 +1,6 @@
 """
 AlphaAgents v2.0 — AI-Powered Equity Research Platform
-Streamlit Dashboard (LangGraph · yFinance · Tavily · NewsAPI · Gemini)
+Enterprise SaaS Streamlit Dashboard (LangGraph · yFinance · Tavily · NewsAPI · Gemini)
 """
 
 import json
@@ -9,7 +9,7 @@ import os
 import sys
 import time
 from datetime import datetime
-from typing import Dict, Any, List, Set
+from typing import Dict, Any, List
 
 import altair as alt
 import pandas as pd
@@ -71,17 +71,24 @@ from src.utils.auth import (
 )
 from src.utils.auth_ui import render_auth_screen
 
-# ── Page config ────────────────────────────────────────────────────────────────
+# Optional horizontal menu package (graceful fallback if not installed)
+try:
+    from streamlit_option_menu import option_menu as _option_menu
+    _HAS_OPTION_MENU = True
+except Exception:
+    _HAS_OPTION_MENU = False
+
+# ── Page config (collapsed sidebar for top-nav SaaS layout) ────────────────────
 st.set_page_config(
     page_title="AlphaAgents v2.0 — AI Equity Research",
     page_icon="📈",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="collapsed",
 )
 
 init_db()
 
-# ── Authentication Gate (Server-side session validation) ───────────────────────
+# ── Authentication Gate ────────────────────────────────────────────────────────
 if "theme" not in st.session_state:
     st.session_state.theme = "Dark"
 
@@ -96,15 +103,24 @@ current_user = _valid_user
 st.session_state.user = current_user
 user_id = int(current_user["id"])
 
-# Sync persisted user theme once per session login
 if not st.session_state.get("theme_synced_for"):
     st.session_state.theme = current_user.get("theme", "Dark")
     st.session_state.theme_synced_for = user_id
 
-# Apply centralized theme CSS immediately
 active_theme = st.session_state.theme
 tokens = get_theme_tokens(active_theme)
 st.markdown(get_theme_css(active_theme), unsafe_allow_html=True)
+
+# Keep sidebar hidden cleanly in top-nav layout
+st.markdown(
+    """
+    <style>
+    section[data-testid="stSidebar"] { display: none !important; }
+    [data-testid="collapsedControl"] { display: none !important; }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
 # ── Cached fetchers (TTL = 1 hour) ─────────────────────────────────────────────
 @st.cache_data(ttl=3600, show_spinner=False)
@@ -139,7 +155,7 @@ def cached_quick_lookup(query: str) -> Dict[str, Any]:
     }
 
 
-# ── Constants & Per-User Session State ─────────────────────────────────────────
+# ── Constants & Session State Initialization ───────────────────────────────────
 NAV_ITEMS = [
     "Dashboard",
     "Compare Stocks",
@@ -170,6 +186,10 @@ if "nav_page" not in st.session_state:
     st.session_state.nav_page = NAV_ITEMS[0]
 if "query_input" not in st.session_state:
     st.session_state.query_input = ""
+if "preset_pick" not in st.session_state:
+    st.session_state.preset_pick = "Select a preset..."
+if "pending_auto_run" not in st.session_state:
+    st.session_state.pending_auto_run = False
 if "validation_error" not in st.session_state:
     st.session_state.validation_error = ""
 if "active_run" not in st.session_state:
@@ -185,20 +205,62 @@ if "portfolio_holdings" not in st.session_state:
     ]
 if "qa_history" not in st.session_state:
     st.session_state.qa_history = {}
-if "pending_auto_run" not in st.session_state:
-    st.session_state.pending_auto_run = False
 if "compare_results" not in st.session_state:
     st.session_state.compare_results = None
 if "compare_ticker_a" not in st.session_state:
     st.session_state.compare_ticker_a = "INFY.NS"
 if "compare_ticker_b" not in st.session_state:
     st.session_state.compare_ticker_b = "TCS.NS"
-if "quick_lookup_result" not in st.session_state:
-    st.session_state.quick_lookup_result = None
 if "is_running" not in st.session_state:
     st.session_state.is_running = False
 if "confirm_delete_id" not in st.session_state:
     st.session_state.confirm_delete_id = None
+
+# Settings defaults (persisted across reruns & tabs)
+if "cfg_ai_model" not in st.session_state:
+    st.session_state.cfg_ai_model = "gemini-2.5-flash"
+if "cfg_enable_web" not in st.session_state:
+    st.session_state.cfg_enable_web = True
+if "cfg_enable_news" not in st.session_state:
+    st.session_state.cfg_enable_news = True
+if "cfg_enable_bb" not in st.session_state:
+    st.session_state.cfg_enable_bb = True
+if "cfg_report_depth" not in st.session_state:
+    st.session_state.cfg_report_depth = "Deep-Dive Memo"
+if "cfg_risk_tone" not in st.session_state:
+    st.session_state.cfg_risk_tone = "Balanced"
+if "cfg_news_days" not in st.session_state:
+    st.session_state.cfg_news_days = 7
+
+# Safe pre-instantiation pending query consumer (prevents StreamlitWidgetAlreadyInstantiatedError)
+if "pending_query" in st.session_state:
+    _pq = st.session_state.pop("pending_query")
+    if _pq:
+        st.session_state.query_input = _pq
+
+
+# ── Safe Callbacks (run BEFORE widgets are instantiated on rerun) ──────────────
+def _queue_run(ticker: str):
+    """Queue a ticker run safely from button on_click callbacks."""
+    st.session_state.pending_query = ticker
+    st.session_state.nav_page = NAV_ITEMS[0]
+    st.session_state.validation_error = ""
+    st.session_state.pending_auto_run = True
+
+
+def _on_preset_change():
+    """Safely handle preset dropdown selection without mutating instantiated widgets."""
+    chosen = st.session_state.get("preset_pick", "Select a preset...")
+    ticker = PRESET_OPTIONS.get(chosen, "")
+    if ticker:
+        st.session_state.query_input = ticker
+        st.session_state.validation_error = ""
+        st.session_state.pending_auto_run = True
+        st.session_state.preset_pick = "Select a preset..."
+
+
+def _switch_page(page: str):
+    st.session_state.nav_page = page
 
 
 # ── Formatting Helpers ─────────────────────────────────────────────────────────
@@ -262,13 +324,6 @@ def _validate_query(raw: str) -> str | None:
     return None
 
 
-def _queue_run(ticker: str):
-    st.session_state.query_input = ticker
-    st.session_state.nav_page = NAV_ITEMS[0]
-    st.session_state.validation_error = ""
-    st.session_state.pending_auto_run = True
-
-
 def _run_pipeline(query: str, config: Dict[str, Any], on_status=None) -> Dict[str, Any]:
     """Execute research workflow with per-agent timing, status tracking, and caching."""
     start = time.time()
@@ -318,8 +373,7 @@ def _run_pipeline(query: str, config: Dict[str, Any], on_status=None) -> Dict[st
             "missing_metrics": missing, "raw_data": raw_fin,
             "markdown": format_financial_report(raw_fin),
         }
-        fin_status = "completed"
-        fin_detail = f"Retrieved ({len(missing)} missing metric(s))"
+        fin_status, fin_detail = "completed", f"Retrieved ({len(missing)} missing metric(s))"
     else:
         fin_result = {
             "ticker": resolved_sym, "success": False,
@@ -327,8 +381,7 @@ def _run_pipeline(query: str, config: Dict[str, Any], on_status=None) -> Dict[st
             "missing_metrics": ["All financial metrics unavailable"],
             "error": raw_fin.get("error"), "markdown": f"Error: {raw_fin.get('error')}",
         }
-        fin_status = "failed"
-        fin_detail = raw_fin.get("error", "Data unavailable")
+        fin_status, fin_detail = "failed", raw_fin.get("error", "Data unavailable")
     dt = time.time() - t0
     timings["Financial Data Agent"] = round(dt, 2)
     activity[-1].update({"status": fin_status, "detail": fin_detail, "seconds": round(dt, 2)})
@@ -360,7 +413,7 @@ def _run_pipeline(query: str, config: Dict[str, Any], on_status=None) -> Dict[st
             "success": True, "source_mode": "mock", "source_reason": "Disabled in settings",
             "summary": "Web Research skipped by configuration. [Source: Config]", "citations": [], "word_count": 6,
         }
-        w_status, w_detail = "skipped", "Disabled in Agent Configuration"
+        w_status, w_detail = "skipped", "Disabled in Settings"
     dt = time.time() - t0
     timings["Web Research Agent"] = round(dt, 2)
     activity.append({"agent": "Web Research Agent", "status": w_status, "detail": w_detail, "seconds": round(dt, 2)})
@@ -406,7 +459,7 @@ def _run_pipeline(query: str, config: Dict[str, Any], on_status=None) -> Dict[st
             "lookback_days": news_days, "digest": "News Agent skipped by configuration.", "items": [],
             "sentiment_summary": {"positive": 0, "negative": 0, "neutral": 0, "total": 0, "score": 0, "label": "Neutral", "major_events_count": 0},
         }
-        n_status, n_detail = "skipped", "Disabled in Agent Configuration"
+        n_status, n_detail = "skipped", "Disabled in Settings"
     dt = time.time() - t0
     timings["News Agent"] = round(dt, 2)
     activity.append({"agent": "News Agent", "status": n_status, "detail": n_detail, "seconds": round(dt, 2)})
@@ -422,7 +475,7 @@ def _run_pipeline(query: str, config: Dict[str, Any], on_status=None) -> Dict[st
         bb_status, bb_detail = "completed", f"Stance: {synth_res.get('stance', 'Balanced')}"
     else:
         bull_res, bear_res, synth_res = {}, {}, {}
-        bb_status, bb_detail = "skipped", "Disabled in Agent Configuration"
+        bb_status, bb_detail = "skipped", "Disabled in Settings"
     dt = time.time() - t0
     timings["Bull vs Bear Synthesis"] = round(dt, 2)
     activity.append({"agent": "Bull vs Bear Synthesis", "status": bb_status, "detail": bb_detail, "seconds": round(dt, 2)})
@@ -465,7 +518,6 @@ def _run_pipeline(query: str, config: Dict[str, Any], on_status=None) -> Dict[st
     activity.append({"agent": "Writer Agent", "status": "completed", "detail": f"{writer_res.get('word_count', 0)} words ({writer_res.get('source_mode', 'mock')})", "seconds": round(t_w, 2)})
     activity.append({"agent": "Critic Agent", "status": "completed", "detail": f"{verdict} ({loop_count} pass)", "seconds": round(t_c, 2)})
 
-    # Keep only latest finalized entries per agent
     final_activity = []
     seen = set()
     for entry in reversed(activity):
@@ -506,146 +558,206 @@ def _persist_report(record: Dict[str, Any]):
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# SIDEBAR (Clean, Compact, Organized)
+# TOP APPLICATION HEADER & CONSOLIDATED SETTINGS POPOVER
 # ══════════════════════════════════════════════════════════════════════════════
-with st.sidebar:
+hdr_brand, hdr_user = st.columns([4.2, 1.8])
+with hdr_brand:
     st.markdown(
-        f"""
-        <div style="padding:4px 0 8px 0;">
-            <div style="font-size:1.15rem; font-weight:700;">AlphaAgents <span class="aa-pill aa-pill-accent">v2.0</span></div>
-            <div style="font-size:0.75rem; color:{tokens['text_muted']};">AI Equity Research Platform</div>
+        """
+        <div style="padding: 4px 0;">
+            <div style="font-size:1.55rem; font-weight:700; letter-spacing:-0.03em; line-height:1.15;">
+                AlphaAgents <span class="aa-pill aa-pill-accent" style="vertical-align:middle; margin-left:6px;">v2.0</span>
+            </div>
+            <div style="font-size:0.82rem; opacity:0.72; margin-top:2px;">
+                Institutional AI Equity Research Platform
+            </div>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
-    st.markdown('<div class="aa-sidebar-label">Navigation</div>', unsafe_allow_html=True)
-    nav_page = st.radio("Navigation", NAV_ITEMS, key="nav_page", label_visibility="collapsed")
-
-    st.markdown('<div class="aa-sidebar-label">Appearance</div>', unsafe_allow_html=True)
-    new_theme = st.radio(
-        "Theme",
-        ["Dark", "Light"],
-        horizontal=True,
-        index=0 if active_theme == "Dark" else 1,
-        label_visibility="collapsed",
-        key="sidebar_theme_toggle",
+with hdr_user:
+    st.markdown(
+        f"<div style='text-align:right; font-size:0.84rem; font-weight:600; margin-bottom:6px;'>{current_user['full_name']}</div>",
+        unsafe_allow_html=True,
     )
-    if new_theme != active_theme:
-        st.session_state.theme = new_theme
-        update_user_theme(user_id, new_theme)
-        st.rerun()
+    uc1, uc2 = st.columns([1.15, 1.0])
+    with uc1:
+        with st.popover("⚙️ Settings", use_container_width=True):
+            tab_app, tab_sec, tab_keys, tab_sys = st.tabs(["Appearance", "Security", "API Keys", "System"])
 
-    # Organized "More" section (matches v2.0 concept)
-    st.markdown('<div class="aa-sidebar-label">More</div>', unsafe_allow_html=True)
-    with st.expander("Advanced Settings", expanded=False):
-        ai_model = st.selectbox(
-            "AI Model",
-            ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash", "Template Only"],
-            index=0,
-            help="Select the Gemini model used for synthesis and chat.",
-        )
-        enable_web = st.checkbox("Web Research (Tavily)", value=True)
-        enable_news = st.checkbox("News & Sentiment (NewsAPI)", value=True)
-        enable_bull_bear = st.checkbox("Bull vs Bear Synthesis", value=True)
-        report_depth = st.selectbox("Report depth", ["Deep-Dive Memo", "Brief Summary"], index=0)
-        risk_tone = st.selectbox("Risk tone", ["Balanced", "Conservative", "Growth-Focused"], index=0)
-        news_win = st.selectbox("News lookback", ["7 days", "14 days", "30 days"], index=0)
-        news_lookback_days = int(news_win.split()[0])
-
-    with st.expander("Agent Activity", expanded=False):
-        _ar = st.session_state.get("active_run")
-        _act = ((_ar.get("state") or {}).get("activity") or []) if _ar else []
-        if _act:
-            for item in _act:
-                _st = item.get("status", "pending")
-                _dot = "🟢" if _st == "completed" else ("🔴" if _st == "failed" else "⚪")
-                st.caption(f"{_dot} **{item.get('agent')}** ({item.get('seconds', 0):.2f}s) — {item.get('detail', '')}")
-        else:
-            st.caption("Run an analysis to inspect live agent timings and status.")
-
-    with st.expander("API Configuration", expanded=False):
-        st.markdown(
-            f"- yFinance: **Public**\n"
-            f"- Tavily: **{'Configured' if os.getenv('TAVILY_API_KEY') else 'Fallback'}**\n"
-            f"- NewsAPI: **{'Configured' if os.getenv('NEWS_API_KEY') else 'Fallback'}**\n"
-            f"- Gemini: **{'Configured' if os.getenv('GOOGLE_API_KEY') else 'Template'}**"
-        )
-        if st.button("Clear Cache (1h TTL)", use_container_width=True, type="secondary"):
-            cached_fetch_financials.clear()
-            cached_fetch_history.clear()
-            cached_fetch_tavily.clear()
-            cached_fetch_news.clear()
-            cached_quick_lookup.clear()
-            st.success("Cache cleared.")
-
-    # Account & Profile anchored at bottom
-    st.markdown('<div class="aa-sidebar-label">User Profile</div>', unsafe_allow_html=True)
-    with st.expander(f"{current_user['full_name']}", expanded=False):
-        st.caption(current_user["email"])
-        with st.form("profile_form"):
-            new_name = st.text_input("Display name", value=current_user["full_name"])
-            if st.form_submit_button("Update Name", use_container_width=True, type="secondary"):
-                ok, msg = update_user_profile(user_id, new_name)
-                if ok:
-                    st.session_state.user["full_name"] = new_name.strip()
-                    st.success(msg)
+            with tab_app:
+                st.caption("Choose your interface theme")
+                new_theme = st.radio(
+                    "Theme",
+                    ["Dark", "Light"],
+                    horizontal=True,
+                    index=0 if active_theme == "Dark" else 1,
+                    key="popover_theme_radio",
+                )
+                if new_theme != active_theme:
+                    st.session_state.theme = new_theme
+                    update_user_theme(user_id, new_theme)
                     st.rerun()
-                else:
-                    st.error(msg)
 
-        with st.form("pw_form"):
-            cur_pw = st.text_input("Current password", type="password")
-            nxt_pw = st.text_input("New password", type="password")
-            cfm_pw = st.text_input("Confirm new password", type="password")
-            if st.form_submit_button("Change Password", use_container_width=True, type="secondary"):
-                ok, msg = change_user_password(user_id, cur_pw, nxt_pw, cfm_pw)
-                if ok:
-                    st.success(msg)
-                else:
-                    st.error(msg)
+            with tab_sec:
+                st.caption(f"Signed in as **{current_user['email']}**")
+                with st.form("pop_profile_form"):
+                    new_name = st.text_input("Display name", value=current_user["full_name"])
+                    if st.form_submit_button("Update Name", use_container_width=True, type="secondary"):
+                        ok, msg = update_user_profile(user_id, new_name)
+                        if ok:
+                            st.session_state.user["full_name"] = new_name.strip()
+                            st.success(msg)
+                            st.rerun()
+                        else:
+                            st.error(msg)
 
-    if st.button("Sign Out", use_container_width=True, type="secondary"):
-        logout_session(st.session_state.get("auth_token"))
-        for k in ("auth_token", "user", "active_run", "run_history", "watchlist", "theme_synced_for", "compare_results", "qa_history"):
-            st.session_state[k] = None if k in ("auth_token", "user", "active_run", "run_history", "watchlist") else {}
-        st.session_state.theme_synced_for = None
-        st.rerun()
+                with st.form("pop_pw_form"):
+                    cur_pw = st.text_input("Current password", type="password")
+                    nxt_pw = st.text_input("New password", type="password")
+                    cfm_pw = st.text_input("Confirm new password", type="password")
+                    if st.form_submit_button("Change Password", use_container_width=True, type="primary"):
+                        ok, msg = change_user_password(user_id, cur_pw, nxt_pw, cfm_pw)
+                        if ok:
+                            st.success(msg)
+                        else:
+                            st.error(msg)
+
+            with tab_keys:
+                st.caption("Connection status & optional session overrides (keys are never stored or displayed).")
+                st.markdown(
+                    f"- Gemini: **{'Configured' if os.getenv('GOOGLE_API_KEY') else 'Template'}**  \n"
+                    f"- Tavily: **{'Configured' if os.getenv('TAVILY_API_KEY') else 'Fallback'}**  \n"
+                    f"- NewsAPI: **{'Configured' if os.getenv('NEWS_API_KEY') else 'Fallback'}**  \n"
+                    f"- yFinance: **Public endpoint**"
+                )
+                with st.form("pop_api_keys_form"):
+                    k_gem = st.text_input("GOOGLE_API_KEY", type="password", placeholder="Leave blank to keep existing")
+                    k_tav = st.text_input("TAVILY_API_KEY", type="password", placeholder="Leave blank to keep existing")
+                    k_news = st.text_input("NEWS_API_KEY", type="password", placeholder="Leave blank to keep existing")
+                    if st.form_submit_button("Apply for Session", use_container_width=True, type="secondary"):
+                        updated = False
+                        if k_gem.strip():
+                            os.environ["GOOGLE_API_KEY"] = k_gem.strip()
+                            updated = True
+                        if k_tav.strip():
+                            os.environ["TAVILY_API_KEY"] = k_tav.strip()
+                            updated = True
+                        if k_news.strip():
+                            os.environ["NEWS_API_KEY"] = k_news.strip()
+                            updated = True
+                        if updated:
+                            st.success("Session API keys updated.")
+                        else:
+                            st.info("No changes entered.")
+
+            with tab_sys:
+                st.caption("**Advanced Settings**")
+                st.session_state.cfg_ai_model = st.selectbox(
+                    "AI Model",
+                    ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash", "Template Only"],
+                    index=["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash", "Template Only"].index(st.session_state.cfg_ai_model),
+                )
+                st.session_state.cfg_report_depth = st.selectbox(
+                    "Report depth",
+                    ["Deep-Dive Memo", "Brief Summary"],
+                    index=0 if st.session_state.cfg_report_depth == "Deep-Dive Memo" else 1,
+                )
+                st.session_state.cfg_risk_tone = st.selectbox(
+                    "Risk tone",
+                    ["Balanced", "Conservative", "Growth-Focused"],
+                    index=["Balanced", "Conservative", "Growth-Focused"].index(st.session_state.cfg_risk_tone),
+                )
+                _days_opts = [7, 14, 30]
+                st.session_state.cfg_news_days = st.selectbox(
+                    "News lookback (days)",
+                    _days_opts,
+                    index=_days_opts.index(st.session_state.cfg_news_days) if st.session_state.cfg_news_days in _days_opts else 0,
+                )
+                st.session_state.cfg_enable_web = st.checkbox("Web Research (Tavily)", value=st.session_state.cfg_enable_web)
+                st.session_state.cfg_enable_news = st.checkbox("News & Sentiment (NewsAPI)", value=st.session_state.cfg_enable_news)
+                st.session_state.cfg_enable_bb = st.checkbox("Bull vs Bear Synthesis", value=st.session_state.cfg_enable_bb)
+
+                if st.button("Clear Cache (1h TTL)", use_container_width=True, type="secondary"):
+                    cached_fetch_financials.clear()
+                    cached_fetch_history.clear()
+                    cached_fetch_tavily.clear()
+                    cached_fetch_news.clear()
+                    cached_quick_lookup.clear()
+                    st.success("API cache cleared.")
+
+                st.caption("**Agent Activity Log**")
+                _ar = st.session_state.get("active_run")
+                _act = ((_ar.get("state") or {}).get("activity") or []) if _ar else []
+                if _act:
+                    for item in _act:
+                        _st = item.get("status", "pending")
+                        _dot = "🟢" if _st == "completed" else ("🔴" if _st == "failed" else "⚪")
+                        st.caption(f"{_dot} **{item.get('agent')}** ({item.get('seconds', 0):.2f}s) — {item.get('detail', '')}")
+                else:
+                    st.caption("No research runs yet in this session.")
+
+    with uc2:
+        if st.button("Sign Out", use_container_width=True, type="secondary"):
+            logout_session(st.session_state.get("auth_token"))
+            for k in ("auth_token", "user", "active_run", "run_history", "watchlist", "theme_synced_for", "compare_results", "qa_history"):
+                st.session_state[k] = None if k in ("auth_token", "user", "active_run", "run_history", "watchlist") else {}
+            st.session_state.theme_synced_for = None
+            st.rerun()
 
 run_config = {
-    "ai_model": ai_model,
-    "news_lookback_days": news_lookback_days,
-    "report_depth": report_depth,
-    "risk_tone": risk_tone,
-    "enable_web": enable_web,
-    "enable_news": enable_news,
-    "enable_bull_bear": enable_bull_bear,
+    "ai_model": st.session_state.cfg_ai_model,
+    "news_lookback_days": st.session_state.cfg_news_days,
+    "report_depth": st.session_state.cfg_report_depth,
+    "risk_tone": st.session_state.cfg_risk_tone,
+    "enable_web": st.session_state.cfg_enable_web,
+    "enable_news": st.session_state.cfg_enable_news,
+    "enable_bull_bear": st.session_state.cfg_enable_bb,
 }
 
+# ── Horizontal Primary Navigation Bar ──────────────────────────────────────────
+if _HAS_OPTION_MENU:
+    _selected_nav = _option_menu(
+        menu_title=None,
+        options=NAV_ITEMS,
+        icons=["speedometer2", "bar-chart", "briefcase", "star", "clock-history"],
+        orientation="horizontal",
+        default_index=NAV_ITEMS.index(st.session_state.nav_page) if st.session_state.nav_page in NAV_ITEMS else 0,
+        styles={
+            "container": {"padding": "4px", "background-color": tokens["bg_surface"], "border": f"1px solid {tokens['border']}", "border-radius": "10px"},
+            "nav-link": {"font-size": "0.86rem", "color": tokens["text_secondary"], "border-radius": "8px"},
+            "nav-link-selected": {"background-color": tokens["accent"], "color": "#ffffff", "font-weight": "600"},
+        },
+    )
+    if _selected_nav != st.session_state.nav_page:
+        st.session_state.nav_page = _selected_nav
+        st.rerun()
+else:
+    _nav_cols = st.columns(len(NAV_ITEMS))
+    for col, label in zip(_nav_cols, NAV_ITEMS):
+        with col:
+            is_active = st.session_state.nav_page == label
+            st.button(
+                label,
+                key=f"topnav_{label}",
+                use_container_width=True,
+                type="primary" if is_active else "secondary",
+                on_click=_switch_page,
+                args=(label,),
+            )
+
+st.markdown('<div class="aa-topnav-divider"></div>', unsafe_allow_html=True)
+
+nav_page = st.session_state.nav_page
+
 
 # ══════════════════════════════════════════════════════════════════════════════
-# 1. APPLICATION HEADER & USER PROFILE
-# ══════════════════════════════════════════════════════════════════════════════
-st.markdown(
-    f"""
-    <div class="aa-header">
-        <div>
-            <h1>AlphaAgents <span class="aa-version">v2.0</span></h1>
-            <div class="aa-sub">{nav_page} &nbsp;·&nbsp; AI Equity Research Platform</div>
-        </div>
-        <div class="aa-user-chip">{current_user['full_name']}</div>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
-
-
-# ══════════════════════════════════════════════════════════════════════════════
-# PAGE 1: RESEARCH DASHBOARD (Clean, Focused Order)
+# PAGE 1: DASHBOARD (Executive, Presentation-Ready)
 # ══════════════════════════════════════════════════════════════════════════════
 if nav_page == NAV_ITEMS[0]:
-    # 2. Stock Search & Research Input
-    sc1, sc2, sc3 = st.columns([3.2, 1.5, 1.1])
+    # Compact Search Hero — single horizontal row [3, 2, 1]
+    sc1, sc2, sc3 = st.columns([3, 2, 1])
     with sc1:
         query_text = st.text_input(
             "Company or ticker",
@@ -654,17 +766,19 @@ if nav_page == NAV_ITEMS[0]:
             label_visibility="collapsed",
         )
     with sc2:
-        preset_pick = st.selectbox("Preset", list(PRESET_OPTIONS.keys()), index=0, label_visibility="collapsed")
-        if PRESET_OPTIONS.get(preset_pick) and preset_pick != st.session_state.get("last_preset_pick"):
-            st.session_state.last_preset_pick = preset_pick
-            _queue_run(PRESET_OPTIONS[preset_pick])
-            st.rerun()
+        st.selectbox(
+            "Preset",
+            list(PRESET_OPTIONS.keys()),
+            key="preset_pick",
+            on_change=_on_preset_change,
+            label_visibility="collapsed",
+        )
     with sc3:
         run_clicked = st.button("Analyze", use_container_width=True, type="primary")
 
-    # 3. Popular / Sample Stocks
-    pcols = st.columns(len(SAMPLE_TICKERS))
-    for col, (sym, name) in zip(pcols, SAMPLE_TICKERS):
+    # Subtle pill-style quick-pick ticker buttons directly underneath
+    pcols = st.columns([1.2, 1.0, 1.0, 1.1, 3.7])
+    for col, (sym, name) in zip(pcols[:4], SAMPLE_TICKERS):
         with col:
             st.button(
                 f"{sym} · {name}",
@@ -688,7 +802,7 @@ if nav_page == NAV_ITEMS[0]:
             should_run = True
 
     if st.session_state.validation_error:
-        st.markdown(f'<div class="aa-banner-warn">{st.session_state.validation_error}</div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="aa-banner-warn" style="margin-top:8px;">{st.session_state.validation_error}</div>', unsafe_allow_html=True)
 
     if should_run and not st.session_state.is_running:
         st.session_state.is_running = True
@@ -700,7 +814,7 @@ if nav_page == NAV_ITEMS[0]:
                         f'<div class="aa-banner-info"><b>{agent}:</b> {detail}</div>',
                         unsafe_allow_html=True,
                     )
-                rec = _run_pipeline(query_text.strip(), run_config, on_status=_on_status)
+                rec = _run_pipeline(st.session_state.query_input.strip(), run_config, on_status=_on_status)
                 st.session_state.active_run = rec
                 _persist_report(rec)
         except Exception as exc:
@@ -715,38 +829,16 @@ if nav_page == NAV_ITEMS[0]:
     if active_run is None:
         st.markdown(
             """
-            <div class="aa-card" style="margin-top:12px; margin-bottom:12px;">
-                <h3 style="margin:0 0 6px 0;">Workspace</h3>
-                <p style="margin:0;">Search any company or ticker above, or jump directly to a tool below.</p>
+            <div class="aa-card" style="margin-top:18px; padding:26px 28px;">
+                <h3 style="margin:0 0 6px 0; font-weight:600;">Institutional Equity Research, Ready in Seconds</h3>
+                <p style="margin:0; opacity:0.8; font-size:0.92rem;">
+                    Enter a company name or select a preset above to generate live fundamentals, interactive price charts,
+                    Bull vs Bear synthesis, sentiment scoring, and presentation-ready exports.
+                </p>
             </div>
             """,
             unsafe_allow_html=True,
         )
-        # Clean 2x2 Navigation Hub matching the v2.0 concept layout
-        r1c1, r1c2 = st.columns(2)
-        with r1c1:
-            st.markdown('<div class="aa-kpi"><div class="aa-kpi-value" style="font-size:1.08rem;">Compare Stocks</div><div class="aa-kpi-sub">Compare companies side by side</div></div>', unsafe_allow_html=True)
-            if st.button("Open Compare Stocks", key="hub_cmp", use_container_width=True, type="secondary"):
-                st.session_state.nav_page = NAV_ITEMS[1]
-                st.rerun()
-        with r1c2:
-            st.markdown('<div class="aa-kpi"><div class="aa-kpi-value" style="font-size:1.08rem;">Portfolio</div><div class="aa-kpi-sub">Analyze investments &amp; risk</div></div>', unsafe_allow_html=True)
-            if st.button("Open Portfolio", key="hub_port", use_container_width=True, type="secondary"):
-                st.session_state.nav_page = NAV_ITEMS[2]
-                st.rerun()
-
-        st.markdown("<div style='height:8px;'></div>", unsafe_allow_html=True)
-        r2c1, r2c2 = st.columns(2)
-        with r2c1:
-            st.markdown('<div class="aa-kpi"><div class="aa-kpi-value" style="font-size:1.08rem;">Watchlist</div><div class="aa-kpi-sub">Saved companies &amp; prices</div></div>', unsafe_allow_html=True)
-            if st.button("Open Watchlist", key="hub_wl", use_container_width=True, type="secondary"):
-                st.session_state.nav_page = NAV_ITEMS[3]
-                st.rerun()
-        with r2c2:
-            st.markdown('<div class="aa-kpi"><div class="aa-kpi-value" style="font-size:1.08rem;">Research History</div><div class="aa-kpi-sub">Previous reports &amp; exports</div></div>', unsafe_allow_html=True)
-            if st.button("Open Research History", key="hub_hist", use_container_width=True, type="secondary"):
-                st.session_state.nav_page = NAV_ITEMS[4]
-                st.rerun()
     else:
         state = active_run["state"]
         run_id = active_run["id"]
@@ -771,12 +863,11 @@ if nav_page == NAV_ITEMS[0]:
         draft = state.get("draft", "")
         verdict = state.get("critic_verdict", "APPROVED")
 
-        # 4. Main Financial Overview
         hdr_l, hdr_r = st.columns([4.8, 1.2])
         with hdr_l:
             st.markdown(
-                f'<div class="aa-section-title" style="border:none; margin-bottom:2px;">{company_name} ({ticker}) — Financial Overview</div>'
-                f'<div style="font-size:0.78rem; color:{tokens["text_muted"]}; margin-bottom:8px;">'
+                f'<div class="aa-section-title" style="border:none; margin-bottom:2px;">{company_name} ({ticker})</div>'
+                f'<div style="font-size:0.78rem; color:{tokens["text_muted"]}; margin-bottom:10px;">'
                 f'{details.get("sector", "N/A")} · Updated {fetched_at} · Review: {verdict}</div>',
                 unsafe_allow_html=True,
             )
@@ -826,11 +917,11 @@ if nav_page == NAV_ITEMS[0]:
 
         if missing:
             st.markdown(
-                f'<div class="aa-banner-warn" style="margin-top:8px;">Missing metrics from live data (not estimated): <b>{", ".join(missing)}</b></div>',
+                f'<div class="aa-banner-warn" style="margin-top:10px;">Missing metrics from live data (not estimated): <b>{", ".join(missing)}</b></div>',
                 unsafe_allow_html=True,
             )
 
-        # 5. Interactive Stock Charts (Theme-aware Altair)
+        # Interactive Stock Chart
         ch_l, ch_r = st.columns([3, 3])
         with ch_l:
             st.markdown('<div class="aa-section-title">Price Performance</div>', unsafe_allow_html=True)
@@ -865,9 +956,9 @@ if nav_page == NAV_ITEMS[0]:
                     )
                     .interactive()
                 )
-                st.altair_chart(style_altair_chart(line_chart, active_theme, height=255), use_container_width=True)
+                st.altair_chart(style_altair_chart(line_chart, active_theme, height=260), use_container_width=True)
 
-        # 6. Research Results & AI Analysis
+        # Research & AI Analysis Tabs
         st.markdown('<div class="aa-section-title">Research &amp; AI Analysis</div>', unsafe_allow_html=True)
         tab_rep, tab_bb, tab_news, tab_chat = st.tabs([
             "Investment Memo",
@@ -910,7 +1001,7 @@ if nav_page == NAV_ITEMS[0]:
                         st.markdown(f"- {p}")
                 st.markdown(f'<div class="aa-banner-info"><b>Balanced Synthesis — {synthesis.get("stance", "Balanced")}:</b> {synthesis.get("summary", "")}</div>', unsafe_allow_html=True)
             else:
-                st.info("Bull vs Bear analysis is disabled in Agent Configuration.")
+                st.info("Bull vs Bear analysis is disabled in Settings → System.")
 
         with tab_news:
             if sent_sum:
@@ -968,8 +1059,8 @@ if nav_page == NAV_ITEMS[0]:
                 chat_log.append({"role": "assistant", "content": ans})
                 st.rerun()
 
-        # Collapsible Technical / Agent Details (hidden by default for clean UX)
-        with st.expander("Agent Activity & System Details", expanded=False):
+        # Secondary technical diagnostics tucked neatly away
+        with st.expander("System Diagnostics & Agent Activity", expanded=False):
             st.markdown(
                 "".join(_pill_html(k, health.get(k, "mock")) for k in ("yFinance", "Tavily", "NewsAPI", "Gemini")),
                 unsafe_allow_html=True,
@@ -1075,7 +1166,7 @@ elif nav_page == NAV_ITEMS[1]:
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# PAGE 3: PORTFOLIO ANALYZER
+# PAGE 3: PORTFOLIO
 # ══════════════════════════════════════════════════════════════════════════════
 elif nav_page == NAV_ITEMS[2]:
     with st.form("add_holding_form", clear_on_submit=True):
@@ -1141,7 +1232,7 @@ elif nav_page == NAV_ITEMS[2]:
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# PAGE 4: WATCHLIST (Private per User)
+# PAGE 4: WATCHLIST
 # ══════════════════════════════════════════════════════════════════════════════
 elif nav_page == NAV_ITEMS[3]:
     st.markdown('<div class="aa-section-title">Saved Companies</div>', unsafe_allow_html=True)
@@ -1174,9 +1265,7 @@ elif nav_page == NAV_ITEMS[3]:
         wcols = st.columns(min(4, max(1, len(st.session_state.watchlist))))
         for i, sym in enumerate(list(st.session_state.watchlist)):
             with wcols[i % len(wcols)]:
-                if st.button(f"Analyze {sym}", key=f"wa_{sym}", use_container_width=True, type="secondary"):
-                    _queue_run(sym)
-                    st.rerun()
+                st.button(f"Analyze {sym}", key=f"wa_{sym}", use_container_width=True, type="secondary", on_click=_queue_run, args=(sym,))
                 if st.button(f"Remove {sym}", key=f"wr_{sym}", use_container_width=True, type="secondary"):
                     remove_user_watchlist(user_id, sym)
                     st.session_state.watchlist.remove(sym)
@@ -1186,7 +1275,7 @@ elif nav_page == NAV_ITEMS[3]:
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# PAGE 5: RESEARCH HISTORY (Private per User)
+# PAGE 5: RESEARCH HISTORY
 # ══════════════════════════════════════════════════════════════════════════════
 else:
     st.markdown('<div class="aa-section-title">Previous Reports</div>', unsafe_allow_html=True)
