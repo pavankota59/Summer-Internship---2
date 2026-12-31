@@ -4,7 +4,7 @@ Keeps authentication presentation cleanly separated from research logic.
 """
 
 import streamlit as st
-from src.utils.auth import register_user, authenticate_user
+from src.utils.auth import register_user, authenticate_user, count_users, get_storage_backend
 from src.utils.ui_theme import get_theme_css
 
 
@@ -50,6 +50,16 @@ def render_auth_screen() -> bool:
 
         if view == "login":
             st.subheader("Sign in to your account")
+            backend = get_storage_backend()
+            if count_users() == 0:
+                st.info(
+                    "No accounts exist on this instance yet. Click **Create an account** below to register."
+                    + (
+                        " (Note: Local SQLite resets on cloud restarts — set `DATABASE_URL` in Streamlit Secrets for permanent persistence.)"
+                        if backend == "Local SQLite"
+                        else ""
+                    )
+                )
             show_pw = st.checkbox("Show password", key="login_show_pw", value=False)
             with st.form("login_form"):
                 email = st.text_input("Email address", placeholder="you@example.com")
@@ -126,5 +136,7 @@ def render_auth_screen() -> bool:
             if st.button("← Back to Sign In", use_container_width=True, type="secondary"):
                 st.session_state.auth_view = "login"
                 st.rerun()
+
+        st.caption(f"Storage: {get_storage_backend()}")
 
     return False

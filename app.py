@@ -33,6 +33,7 @@ try:
         "XAI_API_KEY",
         "XAI_BASE_URL",
         "GEMINI_MODEL",
+        "DATABASE_URL",
     ):
         if _key in st.secrets and not os.getenv(_key):
             os.environ[_key] = str(st.secrets[_key])
