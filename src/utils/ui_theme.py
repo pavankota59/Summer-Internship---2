@@ -174,7 +174,43 @@ section[data-testid="stSidebar"] {{
 .aa-topnav-divider {{
     height: 1px;
     background: {"rgba(255,255,255,0.08)" if t["name"] == "Dark" else t["border"]};
-    margin: 6px 0 18px 0;
+    margin: 4px 0 14px 0;
+}}
+/* Clean underline navigation buttons */
+div[data-testid="stHorizontalBlock"] .aa-nav-active > button {{
+    border: none !important;
+    border-bottom: 2px solid {t["accent"]} !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    color: {t["text_primary"]} !important;
+    font-weight: 700 !important;
+}}
+/* Visual Bull vs Bear score bars */
+.aa-score-track {{
+    width: 100%;
+    height: 8px;
+    background: {"rgba(255,255,255,0.09)" if t["name"] == "Dark" else "#e2e8f0"};
+    border-radius: 999px;
+    overflow: hidden;
+    margin-top: 6px;
+}}
+.aa-score-fill-bull {{
+    height: 100%;
+    background: linear-gradient(90deg, #059669, #10b981);
+    border-radius: 999px;
+}}
+.aa-score-fill-bear {{
+    height: 100%;
+    background: linear-gradient(90deg, #dc2626, #ef4444);
+    border-radius: 999px;
+}}
+/* Compact command bar container */
+.aa-cmd-bar {{
+    background: {t["bg_surface"]};
+    border: 1px solid {"rgba(255,255,255,0.10)" if t["name"] == "Dark" else t["border"]};
+    border-radius: 12px;
+    padding: 12px 14px 8px 14px;
+    margin-bottom: 14px;
 }}
 
 /* ── Inputs, Textareas, Selectboxes, Popovers ── */

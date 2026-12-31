@@ -155,31 +155,53 @@ def fetch_financial_data(ticker_symbol: str) -> dict:
     try:
         logger.info(f"Initiating financial data fetch for ticker: {ticker_symbol}")
         ticker = yf.Ticker(ticker_symbol)
-        info = ticker.info
+        # Safely attempt to access info dictionary with fast_info fallback for rate-limited cloud IPs
+        info: Dict[str, Any] = {}
+        try:
+            raw_info = ticker.info
+            if isinstance(raw_info, dict):
+                info = raw_info
+        except Exception as info_err:
+            logger.warning(f"ticker.info failed for {ticker_symbol}: {info_err}")
 
-        if not info or (not info.get("symbol") and not info.get("shortName")):
+        fast_info: Dict[str, Any] = {}
+        try:
+            fi = getattr(ticker, "fast_info", None)
+            if fi is not None:
+                for key in ("last_price", "previous_close", "market_cap", "year_high", "year_low", "currency", "exchange"):
+                    try:
+                        val = getattr(fi, key, None)
+                        if isinstance(val, (int, float, str)) and val != "":
+                            fast_info[key] = val
+                    except Exception:
+                        continue
+        except Exception:
+            pass
+
+        if not info and not fast_info:
             logger.warning(f"No valid information returned from yfinance for ticker: {ticker_symbol}")
             return {
                 "success": False,
-                "error": f"No data found for ticker '{ticker_symbol}'. Please verify the symbol.",
+                "error": f"No live data found for '{ticker_symbol}'. Please verify the symbol or retry if Yahoo Finance is rate-limiting.",
+                "rate_limited": True,
                 "fetched_at": fetched_at,
             }
 
         company_details = {
-            "symbol": info.get("symbol", ticker_symbol),
-            "name": info.get("longName") or info.get("shortName") or "N/A",
+            "symbol": info.get("symbol") or ticker_symbol,
+            "name": info.get("longName") or info.get("shortName") or ticker_symbol,
             "sector": info.get("sector") or "N/A",
             "industry": info.get("industry") or "N/A",
             "country": info.get("country") or "N/A",
             "website": info.get("website") or "",
-            "currency": info.get("currency") or ("INR" if ticker_symbol.upper().endswith((".NS", ".BO")) else "USD"),
-            "exchange": info.get("exchange") or "N/A",
+            "currency": info.get("currency") or fast_info.get("currency") or ("INR" if ticker_symbol.upper().endswith((".NS", ".BO")) else "USD"),
+            "exchange": info.get("exchange") or fast_info.get("exchange") or "N/A",
             "employees": info.get("fullTimeEmployees"),
             "business_summary": info.get("longBusinessSummary") or "N/A",
         }
 
         ratios = {
-            "market_cap": info.get("marketCap"),
+            "market_cap": info.get("marketCap") or fast_info.get("market_cap"),
             "pe_ratio": info.get("trailingPE") or info.get("forwardPE"),
             "forward_pe": info.get("forwardPE"),
             "eps": info.get("trailingEps") or info.get("forwardEps"),
@@ -238,24 +260,28 @@ def fetch_financial_data(ticker_symbol: str) -> dict:
                 price_history = _history_df_to_records(hist, include_time=False)
             else:
                 logger.warning(f"History dataframe was empty for ticker: {ticker_symbol}")
+                cur_p = info.get("currentPrice") or fast_info.get("last_price") or "N/A"
+                prev_c = info.get("previousClose") or fast_info.get("previous_close") or "N/A"
                 price_summary = {
-                    "current_price": info.get("currentPrice") or "N/A",
-                    "previous_close": info.get("previousClose") or "N/A",
+                    "current_price": cur_p,
+                    "previous_close": prev_c,
                     "daily_change": None,
                     "daily_change_pct": None,
-                    "fifty_two_week_high": info.get("fiftyTwoWeekHigh") or "N/A",
-                    "fifty_two_week_low": info.get("fiftyTwoWeekLow") or "N/A",
+                    "fifty_two_week_high": info.get("fiftyTwoWeekHigh") or fast_info.get("year_high") or "N/A",
+                    "fifty_two_week_low": info.get("fiftyTwoWeekLow") or fast_info.get("year_low") or "N/A",
                     "one_year_return_pct": "N/A",
                 }
         except Exception as hist_err:
             logger.error(f"Failed to fetch historical pricing for {ticker_symbol}: {hist_err}")
+            cur_p = info.get("currentPrice") or fast_info.get("last_price") or "N/A"
+            prev_c = info.get("previousClose") or fast_info.get("previous_close") or "N/A"
             price_summary = {
-                "current_price": info.get("currentPrice") or "N/A",
-                "previous_close": info.get("previousClose") or "N/A",
+                "current_price": cur_p,
+                "previous_close": prev_c,
                 "daily_change": None,
                 "daily_change_pct": None,
-                "fifty_two_week_high": info.get("fiftyTwoWeekHigh") or "N/A",
-                "fifty_two_week_low": info.get("fiftyTwoWeekLow") or "N/A",
+                "fifty_two_week_high": info.get("fiftyTwoWeekHigh") or fast_info.get("year_high") or "N/A",
+                "fifty_two_week_low": info.get("fiftyTwoWeekLow") or fast_info.get("year_low") or "N/A",
                 "one_year_return_pct": "N/A",
             }
 

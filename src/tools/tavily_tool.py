@@ -129,12 +129,16 @@ def _get_mock_results(query: str, ticker: str = None) -> list:
     elif "infosys" in normalized_query or "infy" in normalized_query:
         return MOCK_SEARCH_DATA["INFY.NS"]
         
-    # Generic fallback
+    # Generic fallback (no placeholder example.com URLs — explicitly marked simulated)
     return [
         {
-            "title": f"Strategic analysis for query: {query}",
-            "url": "https://www.example.com/equity-analysis",
-            "content": f"Factual search overview for '{query}'. Competitor positioning shows steady industry dynamics with standard valuation benchmarks aligned to current sector metrics.",
-            "published_date": "2026-07-02"
+            "title": f"Simulated overview: {query}",
+            "url": "",
+            "content": (
+                f"[Simulated Fallback] Live web search was unavailable for '{query}'. "
+                "Configure TAVILY_API_KEY for live competitive intelligence and verified source URLs."
+            ),
+            "published_date": "N/A",
+            "simulated": True,
         }
     ]

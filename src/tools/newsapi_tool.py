@@ -151,13 +151,17 @@ def _get_mock_news(query: str, ticker: str = None) -> list:
     elif "infosys" in normalized_query or "infy" in normalized_query:
         return MOCK_NEWS_DATA["INFY.NS"]
         
-    # Generic fallback news
+    # Generic fallback news (no placeholder example.com URLs — explicitly marked simulated)
     return [
         {
-            "source": "Financial Digest",
-            "title": f"Recent operational developments at {query}",
-            "description": f"Industry reports mention strategic changes at {query} with steady corporate updates reported in global journals.",
-            "url": "https://www.example.com/finance-news",
-            "published_at": (datetime.utcnow() - timedelta(days=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+            "source": "Simulated Fallback",
+            "title": f"Live news unavailable for {query}",
+            "description": (
+                "Configure NEWS_API_KEY for live headlines and verified publisher URLs. "
+                "No live news articles were returned in this session."
+            ),
+            "url": "",
+            "published_at": datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "simulated": True,
         }
     ]

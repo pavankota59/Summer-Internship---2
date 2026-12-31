@@ -1,6 +1,6 @@
 """
-AlphaAgents v2.0 — AI-Powered Equity Research Platform
-Enterprise SaaS Streamlit Dashboard (LangGraph · yFinance · Tavily · NewsAPI · Gemini)
+AlphaAgents v2.0 — Institutional AI Equity Research Terminal
+Streamlit Dashboard (LangGraph · yFinance · Tavily · NewsAPI · Gemini)
 """
 
 import json
@@ -60,7 +60,6 @@ from src.utils.auth import (
     validate_session,
     logout_session,
     update_user_theme,
-    update_user_profile,
     change_user_password,
     get_user_watchlist,
     add_user_watchlist,
@@ -71,16 +70,9 @@ from src.utils.auth import (
 )
 from src.utils.auth_ui import render_auth_screen
 
-# Optional horizontal menu package (graceful fallback if not installed)
-try:
-    from streamlit_option_menu import option_menu as _option_menu
-    _HAS_OPTION_MENU = True
-except Exception:
-    _HAS_OPTION_MENU = False
-
-# ── Page config (collapsed sidebar for top-nav SaaS layout) ────────────────────
+# ── Page config ────────────────────────────────────────────────────────────────
 st.set_page_config(
-    page_title="AlphaAgents v2.0 — AI Equity Research",
+    page_title="AlphaAgents v2.0 — AI Equity Research Terminal",
     page_icon="📈",
     layout="wide",
     initial_sidebar_state="collapsed",
@@ -88,30 +80,34 @@ st.set_page_config(
 
 init_db()
 
-# ── Authentication Gate ────────────────────────────────────────────────────────
+# ── Authentication Gate (Real Users + Sandboxed Reviewer Demo) ─────────────────
 if "theme" not in st.session_state:
     st.session_state.theme = "Dark"
 
-_valid_user = validate_session(st.session_state.get("auth_token"))
-if not _valid_user:
-    st.session_state.user = None
-    st.session_state.auth_token = None
-    render_auth_screen()
-    st.stop()
-
-current_user = _valid_user
-st.session_state.user = current_user
-user_id = int(current_user["id"])
-
-if not st.session_state.get("theme_synced_for"):
-    st.session_state.theme = current_user.get("theme", "Dark")
-    st.session_state.theme_synced_for = user_id
+is_demo = bool(st.session_state.get("is_demo", False))
+if is_demo and st.session_state.get("user"):
+    current_user = st.session_state.user
+    user_id = -1
+else:
+    _valid_user = validate_session(st.session_state.get("auth_token"))
+    if not _valid_user:
+        st.session_state.user = None
+        st.session_state.auth_token = None
+        st.session_state.is_demo = False
+        render_auth_screen()
+        st.stop()
+    current_user = _valid_user
+    st.session_state.user = current_user
+    user_id = int(current_user["id"])
+    if not st.session_state.get("theme_synced_for"):
+        st.session_state.theme = current_user.get("theme", "Dark")
+        st.session_state.theme_synced_for = user_id
 
 active_theme = st.session_state.theme
 tokens = get_theme_tokens(active_theme)
 st.markdown(get_theme_css(active_theme), unsafe_allow_html=True)
 
-# Keep sidebar hidden cleanly in top-nav layout
+# Hide sidebar chrome cleanly in full-width terminal layout
 st.markdown(
     """
     <style>
@@ -164,12 +160,7 @@ NAV_ITEMS = [
     "Research History",
 ]
 
-SAMPLE_TICKERS = [
-    ("INFY.NS", "Infosys"),
-    ("AAPL", "Apple"),
-    ("NVDA", "Nvidia"),
-    ("TCS.NS", "TCS"),
-]
+QUICK_CHIPS = ["INFY.NS", "AAPL", "NVDA", "TCS.NS", "MSFT"]
 
 PRESET_OPTIONS = {
     "Select a preset...": "",
@@ -195,9 +186,9 @@ if "validation_error" not in st.session_state:
 if "active_run" not in st.session_state:
     st.session_state.active_run = None
 if st.session_state.get("run_history") is None:
-    st.session_state.run_history = get_user_reports(user_id, limit=25)
+    st.session_state.run_history = [] if is_demo else get_user_reports(user_id, limit=25)
 if st.session_state.get("watchlist") is None:
-    st.session_state.watchlist = get_user_watchlist(user_id)
+    st.session_state.watchlist = ["INFY.NS", "TCS.NS", "AAPL", "NVDA", "MSFT"] if is_demo else get_user_watchlist(user_id)
 if "portfolio_holdings" not in st.session_state:
     st.session_state.portfolio_holdings = [
         {"ticker": "INFY.NS", "quantity": 10.0},
@@ -216,7 +207,7 @@ if "is_running" not in st.session_state:
 if "confirm_delete_id" not in st.session_state:
     st.session_state.confirm_delete_id = None
 
-# Settings defaults (persisted across reruns & tabs)
+# Settings state
 if "cfg_ai_model" not in st.session_state:
     st.session_state.cfg_ai_model = "gemini-2.5-flash"
 if "cfg_enable_web" not in st.session_state:
@@ -232,24 +223,27 @@ if "cfg_risk_tone" not in st.session_state:
 if "cfg_news_days" not in st.session_state:
     st.session_state.cfg_news_days = 7
 
-# Safe pre-instantiation pending query consumer (prevents StreamlitWidgetAlreadyInstantiatedError)
+# Safe pre-instantiation pending sync (prevents StreamlitWidgetAlreadyInstantiatedError)
+if "pending_nav" in st.session_state:
+    _pn = st.session_state.pop("pending_nav")
+    if _pn in NAV_ITEMS:
+        st.session_state.nav_page = _pn
+
 if "pending_query" in st.session_state:
     _pq = st.session_state.pop("pending_query")
     if _pq:
         st.session_state.query_input = _pq
 
 
-# ── Safe Callbacks (run BEFORE widgets are instantiated on rerun) ──────────────
+# ── Safe Callbacks (always execute before widgets instantiate) ─────────────────
 def _queue_run(ticker: str):
-    """Queue a ticker run safely from button on_click callbacks."""
     st.session_state.pending_query = ticker
-    st.session_state.nav_page = NAV_ITEMS[0]
+    st.session_state.pending_nav = NAV_ITEMS[0]
     st.session_state.validation_error = ""
     st.session_state.pending_auto_run = True
 
 
 def _on_preset_change():
-    """Safely handle preset dropdown selection without mutating instantiated widgets."""
     chosen = st.session_state.get("preset_pick", "Select a preset...")
     ticker = PRESET_OPTIONS.get(chosen, "")
     if ticker:
@@ -260,7 +254,15 @@ def _on_preset_change():
 
 
 def _switch_page(page: str):
-    st.session_state.nav_page = page
+    st.session_state.pending_nav = page
+
+
+def _retry_live_fetch(ticker: str):
+    cached_fetch_financials.clear()
+    cached_fetch_history.clear()
+    cached_fetch_tavily.clear()
+    cached_fetch_news.clear()
+    _queue_run(ticker)
 
 
 # ── Formatting Helpers ─────────────────────────────────────────────────────────
@@ -311,8 +313,8 @@ def _fmt_ratio(val) -> str:
 def _pill_html(label: str, mode: str) -> str:
     m = (mode or "mock").lower()
     cls = "aa-pill-ok" if m == "live" else ("aa-pill-err" if m == "failed" else "aa-pill-warn")
-    state_txt = "Live" if m == "live" else ("Fallback" if m == "failed" else "Template")
-    return f'<span class="aa-pill {cls}">{label}: {state_txt}</span>'
+    txt = "Live" if m == "live" else ("Fallback" if m == "failed" else "Simulated")
+    return f'<span class="aa-pill {cls}">{label}: {txt}</span>'
 
 
 def _validate_query(raw: str) -> str | None:
@@ -351,7 +353,7 @@ def _run_pipeline(query: str, config: Dict[str, Any], on_status=None) -> Dict[st
     timings["Orchestrator"] = round(dt, 2)
     activity[-1].update({"status": "completed", "detail": f"Resolved to {resolved_sym}", "seconds": round(dt, 2)})
 
-    # 2. Financial Data
+    # 2. Financial Data Agent
     t0 = time.time()
     _log("Financial Data Agent", "running", f"Fetching fundamentals for {resolved_sym}")
     raw_fin = cached_fetch_financials(resolved_sym)
@@ -386,20 +388,26 @@ def _run_pipeline(query: str, config: Dict[str, Any], on_status=None) -> Dict[st
     timings["Financial Data Agent"] = round(dt, 2)
     activity[-1].update({"status": fin_status, "detail": fin_detail, "seconds": round(dt, 2)})
 
-    # 3. Web Research
+    # 3. Web Research Agent (never emit placeholder example.com citations)
     t0 = time.time()
     if enable_web:
         _log("Web Research Agent", "running", f"Searching competitive positioning for {resolved_sym}")
         tavily_meta = cached_fetch_tavily(f"Perform market position analysis for {resolved_sym}", resolved_sym)
         tavily_results = tavily_meta.get("results", [])
-        parts = ["### Web Research Findings: Competitor Analysis\n"]
+        parts = ["### Competitive Positioning Findings\n"]
         citations = []
         for idx, res in enumerate(tavily_results):
-            url = res.get("url", "#")
-            date = res.get("published_date", "2026-07-01")
-            src = url.split("//")[-1].split("/")[0].replace("www.", "") if url and url != "#" else "Search Index"
-            tag = f"[[Source: {src}, {date}]]({url})" if url.startswith("http") else f"[Source: {src}, {date}]"
-            citations.append({"index": idx + 1, "title": res.get("title", "Article"), "source": src, "url": url, "date": date})
+            url = (res.get("url") or "").strip()
+            if "example.com" in url:
+                url = ""
+            date = res.get("published_date", "N/A")
+            is_sim = bool(res.get("simulated")) or not url
+            if url.startswith("http"):
+                src = url.split("//")[-1].split("/")[0].replace("www.", "")
+                tag = f"[[Source: {src}, {date}]]({url})"
+                citations.append({"index": idx + 1, "title": res.get("title", "Article"), "source": src, "url": url, "date": date})
+            else:
+                tag = "*(Simulated / Fallback — live web source unavailable)*"
             parts.append(f"- {res.get('content', '')} {tag}")
         web_summary = "\n\n".join(parts) if tavily_results else "No competitive research located."
         web_result = {
@@ -407,18 +415,18 @@ def _run_pipeline(query: str, config: Dict[str, Any], on_status=None) -> Dict[st
             "source_reason": tavily_meta.get("reason", ""), "summary": web_summary,
             "citations": citations, "word_count": len(web_summary.split()),
         }
-        w_status, w_detail = "completed", f"{len(citations)} citation(s) ({web_result['source_mode']})"
+        w_status, w_detail = "completed", f"{len(citations)} verified link(s) ({web_result['source_mode']})"
     else:
         web_result = {
             "success": True, "source_mode": "mock", "source_reason": "Disabled in settings",
-            "summary": "Web Research skipped by configuration. [Source: Config]", "citations": [], "word_count": 6,
+            "summary": "Web Research skipped by configuration. *(Config)*", "citations": [], "word_count": 6,
         }
         w_status, w_detail = "skipped", "Disabled in Settings"
     dt = time.time() - t0
     timings["Web Research Agent"] = round(dt, 2)
     activity.append({"agent": "Web Research Agent", "status": w_status, "detail": w_detail, "seconds": round(dt, 2)})
 
-    # 4. News Agent
+    # 4. News Agent (never emit placeholder example.com URLs)
     t0 = time.time()
     if enable_news:
         _log("News Agent", "running", f"Scanning {news_days}-day headlines for {resolved_sym}")
@@ -431,11 +439,13 @@ def _run_pipeline(query: str, config: Dict[str, Any], on_status=None) -> Dict[st
             desc = art.get("description", "")
             src = art.get("source", "Publisher")
             date_str = (art.get("published_at") or "")[:10] or "N/A"
-            url = art.get("url", "#")
+            url = (art.get("url") or "").strip()
+            if "example.com" in url:
+                url = ""
             rel, sent = evaluate_relevance_and_sentiment(title, desc)
             items.append({"title": title, "source": src, "date": date_str, "url": url, "description": desc, "relevance": rel, "sentiment": sent})
-            cite = f"[[{src}, {date_str}]]({url})" if url.startswith("http") else f"[Source: {src}, {date_str}]"
-            digest_parts.append(f"- **{title}** {cite}\n  - *Impact Relevance*: **{rel}** | *Sentiment*: **{sent}**\n  - *Summary*: {desc}")
+            cite = f"[[{src}, {date_str}]]({url})" if url.startswith("http") else "*(Simulated / Fallback)*"
+            digest_parts.append(f"- **{title}** {cite}\n  - *Impact*: **{rel}** | *Sentiment*: **{sent}**\n  - *Summary*: {desc}")
         pos_c = sum(1 for it in items if it["sentiment"] == "Positive")
         neg_c = sum(1 for it in items if it["sentiment"] in ("Cautious", "Negative"))
         neu_c = sum(1 for it in items if it["sentiment"] == "Neutral")
@@ -554,106 +564,53 @@ def _run_pipeline(query: str, config: Dict[str, Any], on_status=None) -> Dict[st
 def _persist_report(record: Dict[str, Any]):
     st.session_state.run_history.insert(0, record)
     st.session_state.run_history = st.session_state.run_history[:25]
-    save_user_report(user_id, record)
+    if not is_demo:
+        save_user_report(user_id, record)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# TOP APPLICATION HEADER & CONSOLIDATED SETTINGS POPOVER
+# COMPACT STICKY TOP HEADER
 # ══════════════════════════════════════════════════════════════════════════════
-hdr_brand, hdr_user = st.columns([4.2, 1.8])
-with hdr_brand:
+h_left, h_right = st.columns([3.8, 2.2])
+with h_left:
     st.markdown(
         """
-        <div style="padding: 4px 0;">
-            <div style="font-size:1.55rem; font-weight:700; letter-spacing:-0.03em; line-height:1.15;">
-                AlphaAgents <span class="aa-pill aa-pill-accent" style="vertical-align:middle; margin-left:6px;">v2.0</span>
-            </div>
-            <div style="font-size:0.82rem; opacity:0.72; margin-top:2px;">
-                Institutional AI Equity Research Platform
-            </div>
+        <div style="display:flex; align-items:baseline; gap:8px; padding:2px 0;">
+            <span style="font-size:1.45rem; font-weight:700; letter-spacing:-0.03em;">AlphaAgents</span>
+            <span class="aa-pill aa-pill-accent">v2.0</span>
+            <span style="font-size:0.8rem; opacity:0.65;">Equity Research Terminal</span>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
-with hdr_user:
-    st.markdown(
-        f"<div style='text-align:right; font-size:0.84rem; font-weight:600; margin-bottom:6px;'>{current_user['full_name']}</div>",
-        unsafe_allow_html=True,
-    )
-    uc1, uc2 = st.columns([1.15, 1.0])
-    with uc1:
+with h_right:
+    badge_text = f"Demo · {current_user['full_name']}" if is_demo else current_user["full_name"]
+    rc_name, rc_set, rc_out = st.columns([1.6, 1.0, 0.9])
+    with rc_name:
+        st.markdown(
+            f"<div style='text-align:right; padding-top:7px; font-size:0.82rem; font-weight:600; white-space:nowrap;'>"
+            f"<span class='aa-pill {'aa-pill-warn' if is_demo else 'aa-pill-ok'}'>{badge_text}</span></div>",
+            unsafe_allow_html=True,
+        )
+    with rc_set:
         with st.popover("⚙️ Settings", use_container_width=True):
-            tab_app, tab_sec, tab_keys, tab_sys = st.tabs(["Appearance", "Security", "API Keys", "System"])
-
-            with tab_app:
-                st.caption("Choose your interface theme")
+            t_app, t_act, t_pw = st.tabs(["Appearance", "Agent Activity", "Change Password"])
+            with t_app:
                 new_theme = st.radio(
                     "Theme",
                     ["Dark", "Light"],
                     horizontal=True,
                     index=0 if active_theme == "Dark" else 1,
-                    key="popover_theme_radio",
+                    key="pop_theme_radio",
                 )
                 if new_theme != active_theme:
                     st.session_state.theme = new_theme
-                    update_user_theme(user_id, new_theme)
+                    if not is_demo:
+                        update_user_theme(user_id, new_theme)
                     st.rerun()
 
-            with tab_sec:
-                st.caption(f"Signed in as **{current_user['email']}**")
-                with st.form("pop_profile_form"):
-                    new_name = st.text_input("Display name", value=current_user["full_name"])
-                    if st.form_submit_button("Update Name", use_container_width=True, type="secondary"):
-                        ok, msg = update_user_profile(user_id, new_name)
-                        if ok:
-                            st.session_state.user["full_name"] = new_name.strip()
-                            st.success(msg)
-                            st.rerun()
-                        else:
-                            st.error(msg)
-
-                with st.form("pop_pw_form"):
-                    cur_pw = st.text_input("Current password", type="password")
-                    nxt_pw = st.text_input("New password", type="password")
-                    cfm_pw = st.text_input("Confirm new password", type="password")
-                    if st.form_submit_button("Change Password", use_container_width=True, type="primary"):
-                        ok, msg = change_user_password(user_id, cur_pw, nxt_pw, cfm_pw)
-                        if ok:
-                            st.success(msg)
-                        else:
-                            st.error(msg)
-
-            with tab_keys:
-                st.caption("Connection status & optional session overrides (keys are never stored or displayed).")
-                st.markdown(
-                    f"- Gemini: **{'Configured' if os.getenv('GOOGLE_API_KEY') else 'Template'}**  \n"
-                    f"- Tavily: **{'Configured' if os.getenv('TAVILY_API_KEY') else 'Fallback'}**  \n"
-                    f"- NewsAPI: **{'Configured' if os.getenv('NEWS_API_KEY') else 'Fallback'}**  \n"
-                    f"- yFinance: **Public endpoint**"
-                )
-                with st.form("pop_api_keys_form"):
-                    k_gem = st.text_input("GOOGLE_API_KEY", type="password", placeholder="Leave blank to keep existing")
-                    k_tav = st.text_input("TAVILY_API_KEY", type="password", placeholder="Leave blank to keep existing")
-                    k_news = st.text_input("NEWS_API_KEY", type="password", placeholder="Leave blank to keep existing")
-                    if st.form_submit_button("Apply for Session", use_container_width=True, type="secondary"):
-                        updated = False
-                        if k_gem.strip():
-                            os.environ["GOOGLE_API_KEY"] = k_gem.strip()
-                            updated = True
-                        if k_tav.strip():
-                            os.environ["TAVILY_API_KEY"] = k_tav.strip()
-                            updated = True
-                        if k_news.strip():
-                            os.environ["NEWS_API_KEY"] = k_news.strip()
-                            updated = True
-                        if updated:
-                            st.success("Session API keys updated.")
-                        else:
-                            st.info("No changes entered.")
-
-            with tab_sys:
-                st.caption("**Advanced Settings**")
+                st.caption("**Research Config**")
                 st.session_state.cfg_ai_model = st.selectbox(
                     "AI Model",
                     ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash", "Template Only"],
@@ -675,36 +632,84 @@ with hdr_user:
                     _days_opts,
                     index=_days_opts.index(st.session_state.cfg_news_days) if st.session_state.cfg_news_days in _days_opts else 0,
                 )
-                st.session_state.cfg_enable_web = st.checkbox("Web Research (Tavily)", value=st.session_state.cfg_enable_web)
-                st.session_state.cfg_enable_news = st.checkbox("News & Sentiment (NewsAPI)", value=st.session_state.cfg_enable_news)
-                st.session_state.cfg_enable_bb = st.checkbox("Bull vs Bear Synthesis", value=st.session_state.cfg_enable_bb)
 
-                if st.button("Clear Cache (1h TTL)", use_container_width=True, type="secondary"):
+            with t_act:
+                _ar = st.session_state.get("active_run")
+                if _ar:
+                    _hlth = _ar.get("source_health", {})
+                    st.markdown(
+                        "".join(_pill_html(k, _hlth.get(k, "mock")) for k in ("yFinance", "Tavily", "NewsAPI", "Gemini")),
+                        unsafe_allow_html=True,
+                    )
+                    _act = (_ar.get("state") or {}).get("activity") or []
+                    if _act:
+                        st.dataframe(pd.DataFrame(_act), hide_index=True, use_container_width=True)
+                    _tech = ((_ar.get("state") or {}).get("financial_data") or {}).get("raw_data", {}).get("technicals") or {}
+                    if _tech.get("available"):
+                        st.caption(f"Technicals — SMA-20: {_tech.get('sma_20')} · SMA-50: {_tech.get('sma_50')} · RSI-14: {_tech.get('rsi_14')} · Vol: {_tech.get('volatility_pct')}% · Signal: {_tech.get('signal')}")
+                    for _e in ((_ar.get("state") or {}).get("critic_history") or []):
+                        st.caption(f"Critic Pass {_e.get('iteration')}: {_e.get('status')} — {_e.get('feedback')}")
+                else:
+                    st.caption("Run an analysis to inspect agent activity and data-source diagnostics.")
+
+                st.caption("**API Connection Status**")
+                st.markdown(
+                    f"- Gemini: **{'Configured' if os.getenv('GOOGLE_API_KEY') else 'Template'}**  \n"
+                    f"- Tavily: **{'Configured' if os.getenv('TAVILY_API_KEY') else 'Simulated'}**  \n"
+                    f"- NewsAPI: **{'Configured' if os.getenv('NEWS_API_KEY') else 'Simulated'}**  \n"
+                    f"- yFinance: **Public**"
+                )
+                if st.button("Clear API Cache", use_container_width=True, type="secondary"):
                     cached_fetch_financials.clear()
                     cached_fetch_history.clear()
                     cached_fetch_tavily.clear()
                     cached_fetch_news.clear()
                     cached_quick_lookup.clear()
-                    st.success("API cache cleared.")
+                    st.success("Cache cleared.")
 
-                st.caption("**Agent Activity Log**")
-                _ar = st.session_state.get("active_run")
-                _act = ((_ar.get("state") or {}).get("activity") or []) if _ar else []
-                if _act:
-                    for item in _act:
-                        _st = item.get("status", "pending")
-                        _dot = "🟢" if _st == "completed" else ("🔴" if _st == "failed" else "⚪")
-                        st.caption(f"{_dot} **{item.get('agent')}** ({item.get('seconds', 0):.2f}s) — {item.get('detail', '')}")
+            with t_pw:
+                if is_demo:
+                    st.info("Password changes are disabled in the sandboxed Reviewer Demo session.")
                 else:
-                    st.caption("No research runs yet in this session.")
+                    st.caption(f"Signed in as **{current_user['email']}**")
+                    with st.form("pop_pw_form"):
+                        cur_pw = st.text_input("Current password", type="password")
+                        nxt_pw = st.text_input("New password", type="password")
+                        cfm_pw = st.text_input("Confirm new password", type="password")
+                        if st.form_submit_button("Update Password", use_container_width=True, type="primary"):
+                            ok, msg = change_user_password(user_id, cur_pw, nxt_pw, cfm_pw)
+                            if ok:
+                                st.success(msg)
+                            else:
+                                st.error(msg)
 
-    with uc2:
+    with rc_out:
         if st.button("Sign Out", use_container_width=True, type="secondary"):
-            logout_session(st.session_state.get("auth_token"))
+            if not is_demo:
+                logout_session(st.session_state.get("auth_token"))
             for k in ("auth_token", "user", "active_run", "run_history", "watchlist", "theme_synced_for", "compare_results", "qa_history"):
                 st.session_state[k] = None if k in ("auth_token", "user", "active_run", "run_history", "watchlist") else {}
+            st.session_state.is_demo = False
             st.session_state.theme_synced_for = None
             st.rerun()
+
+# ── Clean Underline Navigation Tabs ────────────────────────────────────────────
+nav_cols = st.columns(len(NAV_ITEMS))
+for col, label in zip(nav_cols, NAV_ITEMS):
+    with col:
+        is_active = st.session_state.nav_page == label
+        st.markdown(f'<div class="{"aa-nav-active" if is_active else ""}">', unsafe_allow_html=True)
+        st.button(
+            label,
+            key=f"topnav_{label}",
+            use_container_width=True,
+            type="secondary",
+            on_click=_switch_page,
+            args=(label,),
+        )
+        st.markdown("</div>", unsafe_allow_html=True)
+
+st.markdown('<div class="aa-topnav-divider"></div>', unsafe_allow_html=True)
 
 run_config = {
     "ai_model": st.session_state.cfg_ai_model,
@@ -716,53 +721,21 @@ run_config = {
     "enable_bull_bear": st.session_state.cfg_enable_bb,
 }
 
-# ── Horizontal Primary Navigation Bar ──────────────────────────────────────────
-if _HAS_OPTION_MENU:
-    _selected_nav = _option_menu(
-        menu_title=None,
-        options=NAV_ITEMS,
-        icons=["speedometer2", "bar-chart", "briefcase", "star", "clock-history"],
-        orientation="horizontal",
-        default_index=NAV_ITEMS.index(st.session_state.nav_page) if st.session_state.nav_page in NAV_ITEMS else 0,
-        styles={
-            "container": {"padding": "4px", "background-color": tokens["bg_surface"], "border": f"1px solid {tokens['border']}", "border-radius": "10px"},
-            "nav-link": {"font-size": "0.86rem", "color": tokens["text_secondary"], "border-radius": "8px"},
-            "nav-link-selected": {"background-color": tokens["accent"], "color": "#ffffff", "font-weight": "600"},
-        },
-    )
-    if _selected_nav != st.session_state.nav_page:
-        st.session_state.nav_page = _selected_nav
-        st.rerun()
-else:
-    _nav_cols = st.columns(len(NAV_ITEMS))
-    for col, label in zip(_nav_cols, NAV_ITEMS):
-        with col:
-            is_active = st.session_state.nav_page == label
-            st.button(
-                label,
-                key=f"topnav_{label}",
-                use_container_width=True,
-                type="primary" if is_active else "secondary",
-                on_click=_switch_page,
-                args=(label,),
-            )
-
-st.markdown('<div class="aa-topnav-divider"></div>', unsafe_allow_html=True)
-
 nav_page = st.session_state.nav_page
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# PAGE 1: DASHBOARD (Executive, Presentation-Ready)
+# PAGE 1: DASHBOARD
 # ══════════════════════════════════════════════════════════════════════════════
 if nav_page == NAV_ITEMS[0]:
-    # Compact Search Hero — single horizontal row [3, 2, 1]
-    sc1, sc2, sc3 = st.columns([3, 2, 1])
+    # Unified Command Bar
+    st.markdown('<div class="aa-cmd-bar">', unsafe_allow_html=True)
+    sc1, sc2, sc3 = st.columns([3.0, 1.9, 1.1])
     with sc1:
         query_text = st.text_input(
             "Company or ticker",
             key="query_input",
-            placeholder="Search company or ticker (e.g., Infosys, Apple, NVDA, TCS.NS)",
+            placeholder="Search ticker or company (e.g., INFY.NS, AAPL, NVDA, MSFT)",
             label_visibility="collapsed",
         )
     with sc2:
@@ -776,18 +749,12 @@ if nav_page == NAV_ITEMS[0]:
     with sc3:
         run_clicked = st.button("Analyze", use_container_width=True, type="primary")
 
-    # Subtle pill-style quick-pick ticker buttons directly underneath
-    pcols = st.columns([1.2, 1.0, 1.0, 1.1, 3.7])
-    for col, (sym, name) in zip(pcols[:4], SAMPLE_TICKERS):
+    # Quick-select ticker chips inside unified bar
+    qcols = st.columns([1, 1, 1, 1, 1, 3])
+    for col, sym in zip(qcols[:5], QUICK_CHIPS):
         with col:
-            st.button(
-                f"{sym} · {name}",
-                key=f"sample_{sym}",
-                use_container_width=True,
-                type="secondary",
-                on_click=_queue_run,
-                args=(sym,),
-            )
+            st.button(sym, key=f"chip_{sym}", use_container_width=True, type="secondary", on_click=_queue_run, args=(sym,))
+    st.markdown("</div>", unsafe_allow_html=True)
 
     should_run = False
     if st.session_state.pending_auto_run:
@@ -802,7 +769,7 @@ if nav_page == NAV_ITEMS[0]:
             should_run = True
 
     if st.session_state.validation_error:
-        st.markdown(f'<div class="aa-banner-warn" style="margin-top:8px;">{st.session_state.validation_error}</div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="aa-banner-warn">{st.session_state.validation_error}</div>', unsafe_allow_html=True)
 
     if should_run and not st.session_state.is_running:
         st.session_state.is_running = True
@@ -829,11 +796,11 @@ if nav_page == NAV_ITEMS[0]:
     if active_run is None:
         st.markdown(
             """
-            <div class="aa-card" style="margin-top:18px; padding:26px 28px;">
-                <h3 style="margin:0 0 6px 0; font-weight:600;">Institutional Equity Research, Ready in Seconds</h3>
+            <div class="aa-card" style="padding:26px 28px; margin-top:6px;">
+                <h3 style="margin:0 0 6px 0; font-weight:600;">Institutional Equity Research Terminal</h3>
                 <p style="margin:0; opacity:0.8; font-size:0.92rem;">
-                    Enter a company name or select a preset above to generate live fundamentals, interactive price charts,
-                    Bull vs Bear synthesis, sentiment scoring, and presentation-ready exports.
+                    Select any chip above (INFY.NS, AAPL, NVDA, TCS.NS, MSFT) or search a company to generate live fundamentals,
+                    interactive price charts, Bull vs. Bear scorecards, sentiment analysis, and downloadable memos.
                 </p>
             </div>
             """,
@@ -849,7 +816,6 @@ if nav_page == NAV_ITEMS[0]:
         details = raw_fin.get("company_details") or {}
         ratios = raw_fin.get("ratios") or {}
         price = raw_fin.get("price_summary") or {}
-        tech = raw_fin.get("technicals") or {}
         missing = fin_wrap.get("missing_metrics") or []
         is_in = ticker.upper().endswith((".NS", ".BO"))
         company_name = details.get("name") or ticker
@@ -866,21 +832,40 @@ if nav_page == NAV_ITEMS[0]:
         hdr_l, hdr_r = st.columns([4.8, 1.2])
         with hdr_l:
             st.markdown(
-                f'<div class="aa-section-title" style="border:none; margin-bottom:2px;">{company_name} ({ticker})</div>'
-                f'<div style="font-size:0.78rem; color:{tokens["text_muted"]}; margin-bottom:10px;">'
+                f'<div class="aa-section-title" style="border:none; margin:4px 0 2px 0;">{company_name} ({ticker})</div>'
+                f'<div style="font-size:0.78rem; color:{tokens["text_muted"]}; margin-bottom:8px;">'
                 f'{details.get("sector", "N/A")} · Updated {fetched_at} · Review: {verdict}</div>',
                 unsafe_allow_html=True,
             )
         with hdr_r:
             in_wl = ticker.upper() in [w.upper() for w in st.session_state.watchlist]
-            if st.button("Saved" if in_wl else "Save to Watchlist", key=f"wl_{run_id}", use_container_width=True, type="secondary"):
+            if st.button("Saved" if in_wl else "Save Watchlist", key=f"wl_{run_id}", use_container_width=True, type="secondary"):
                 if in_wl:
-                    remove_user_watchlist(user_id, ticker)
+                    if not is_demo:
+                        remove_user_watchlist(user_id, ticker)
                     st.session_state.watchlist = [w for w in st.session_state.watchlist if w.upper() != ticker.upper()]
                 else:
-                    add_user_watchlist(user_id, ticker)
+                    if not is_demo:
+                        add_user_watchlist(user_id, ticker)
                     st.session_state.watchlist.append(ticker.upper())
                 st.rerun()
+
+        # Compact partial / empty data status strip with Retry Live Fetch button
+        if (not fin_wrap.get("success")) or missing:
+            rc_strip, rc_btn = st.columns([5.0, 1.2])
+            with rc_strip:
+                if not fin_wrap.get("success"):
+                    st.markdown(
+                        f'<div class="aa-banner-warn" style="margin-bottom:4px;">Live market data unavailable or rate-limited for <b>{ticker}</b>. {fin_wrap.get("error", "")}</div>',
+                        unsafe_allow_html=True,
+                    )
+                else:
+                    st.markdown(
+                        f'<div class="aa-banner-warn" style="margin-bottom:4px;">Partial data returned — missing metrics (not estimated): <b>{", ".join(missing[:6])}{"…" if len(missing) > 6 else ""}</b></div>',
+                        unsafe_allow_html=True,
+                    )
+            with rc_btn:
+                st.button("Retry Live Fetch", key=f"retry_{run_id}", use_container_width=True, type="secondary", on_click=_retry_live_fetch, args=(ticker,))
 
         d_chg = price.get("daily_change")
         d_pct = price.get("daily_change_pct")
@@ -915,50 +900,47 @@ if nav_page == NAV_ITEMS[0]:
             with col:
                 st.markdown(f'<div class="aa-kpi"><div class="aa-kpi-label">{lbl}</div><div class="aa-kpi-value">{val}</div><div class="aa-kpi-sub">{sub}</div></div>', unsafe_allow_html=True)
 
-        if missing:
-            st.markdown(
-                f'<div class="aa-banner-warn" style="margin-top:10px;">Missing metrics from live data (not estimated): <b>{", ".join(missing)}</b></div>',
-                unsafe_allow_html=True,
-            )
-
-        # Interactive Stock Chart
-        ch_l, ch_r = st.columns([3, 3])
-        with ch_l:
-            st.markdown('<div class="aa-section-title">Price Performance</div>', unsafe_allow_html=True)
-        with ch_r:
-            st.markdown("<div style='height:12px;'></div>", unsafe_allow_html=True)
-            tf = st.radio("Timeframe", ["1D", "1W", "1M", "6M", "1Y", "5Y"], index=4, horizontal=True, key=f"tf_{run_id}", label_visibility="collapsed")
-
-        hist_res = cached_fetch_history(ticker, tf) if fin_wrap.get("success") else {"records": []}
-        recs = hist_res.get("records") or raw_fin.get("price_history") or []
-        if recs:
-            df_p = pd.DataFrame(recs)
-            df_p["close"] = pd.to_numeric(df_p["close"], errors="coerce")
-            df_p = df_p.dropna(subset=["close"])
-            if not df_p.empty:
-                line_chart = (
-                    alt.Chart(df_p)
-                    .mark_area(
-                        line={"color": tokens["accent"], "width": 2},
-                        color=alt.Gradient(
-                            gradient="linear",
-                            stops=[
-                                alt.GradientStop(color=tokens["accent_soft"], offset=0),
-                                alt.GradientStop(color="rgba(59,130,246,0.01)", offset=1),
-                            ],
-                            x1=1, x2=1, y1=1, y2=0,
-                        ),
+        # Chart Section (hide empty axes cleanly if no data!)
+        hist_res = cached_fetch_history(ticker, "1Y") if fin_wrap.get("success") else {"records": []}
+        if fin_wrap.get("success"):
+            ch_l, ch_r = st.columns([3, 3])
+            with ch_l:
+                st.markdown('<div class="aa-section-title">Price Performance</div>', unsafe_allow_html=True)
+            with ch_r:
+                st.markdown("<div style='height:12px;'></div>", unsafe_allow_html=True)
+                tf = st.radio("Timeframe", ["1D", "1W", "1M", "6M", "1Y", "5Y"], index=4, horizontal=True, key=f"tf_{run_id}", label_visibility="collapsed")
+            hist_res = cached_fetch_history(ticker, tf)
+            recs = hist_res.get("records") or raw_fin.get("price_history") or []
+            if recs:
+                df_p = pd.DataFrame(recs)
+                df_p["close"] = pd.to_numeric(df_p["close"], errors="coerce")
+                df_p = df_p.dropna(subset=["close"])
+                if not df_p.empty:
+                    line_chart = (
+                        alt.Chart(df_p)
+                        .mark_area(
+                            line={"color": tokens["accent"], "width": 2},
+                            color=alt.Gradient(
+                                gradient="linear",
+                                stops=[
+                                    alt.GradientStop(color=tokens["accent_soft"], offset=0),
+                                    alt.GradientStop(color="rgba(59,130,246,0.01)", offset=1),
+                                ],
+                                x1=1, x2=1, y1=1, y2=0,
+                            ),
+                        )
+                        .encode(
+                            x=alt.X("date:N", title="", axis=alt.Axis(labelAngle=-30, labelLimit=80)),
+                            y=alt.Y("close:Q", title="Price", scale=alt.Scale(zero=False)),
+                            tooltip=["date:N", alt.Tooltip("close:Q", format=",.2f"), alt.Tooltip("high:Q", format=",.2f"), alt.Tooltip("low:Q", format=",.2f")],
+                        )
+                        .interactive()
                     )
-                    .encode(
-                        x=alt.X("date:N", title="", axis=alt.Axis(labelAngle=-30, labelLimit=80)),
-                        y=alt.Y("close:Q", title="Price", scale=alt.Scale(zero=False)),
-                        tooltip=["date:N", alt.Tooltip("close:Q", format=",.2f"), alt.Tooltip("high:Q", format=",.2f"), alt.Tooltip("low:Q", format=",.2f")],
-                    )
-                    .interactive()
-                )
-                st.altair_chart(style_altair_chart(line_chart, active_theme, height=260), use_container_width=True)
+                    st.altair_chart(style_altair_chart(line_chart, active_theme, height=255), use_container_width=True)
+            else:
+                st.info(f"No historical candles returned for {ticker} ({tf}).")
 
-        # Research & AI Analysis Tabs
+        # Report Header & Aligned Sub-Tabs
         st.markdown('<div class="aa-section-title">Research &amp; AI Analysis</div>', unsafe_allow_html=True)
         tab_rep, tab_bb, tab_news, tab_chat = st.tabs([
             "Investment Memo",
@@ -969,14 +951,15 @@ if nav_page == NAV_ITEMS[0]:
 
         with tab_rep:
             if draft:
-                e1, e2, e3, e4 = st.columns(4)
-                with e1:
+                # Single clean export toolbar row
+                ex1, ex2, ex3, ex4 = st.columns(4)
+                with ex1:
                     st.download_button("Markdown (.md)", draft, f"AlphaAgents_{ticker}_memo.md", "text/markdown", use_container_width=True)
-                with e2:
+                with ex2:
                     st.download_button("PDF (.pdf)", generate_memo_pdf(draft, title=f"AlphaAgents - {company_name} ({ticker})"), f"AlphaAgents_{ticker}_memo.pdf", "application/pdf", use_container_width=True)
-                with e3:
+                with ex3:
                     st.download_button("Excel (.xlsx)", generate_report_excel(active_run), f"AlphaAgents_{ticker}_report.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True)
-                with e4:
+                with ex4:
                     raw_export = {
                         "ticker": ticker, "fetched_at": fetched_at, "config": active_run.get("config", {}),
                         "source_health": health, "financials": {k: v for k, v in raw_fin.items() if k != "price_history"},
@@ -984,24 +967,37 @@ if nav_page == NAV_ITEMS[0]:
                     }
                     st.download_button("JSON (.json)", json.dumps(raw_export, indent=2, default=str), f"AlphaAgents_{ticker}_raw.json", "application/json", use_container_width=True)
 
-                st.markdown('<div class="aa-memo">', unsafe_allow_html=True)
+                st.markdown('<div class="aa-memo" style="margin-top:8px;">', unsafe_allow_html=True)
                 st.markdown(draft)
                 st.markdown("</div>", unsafe_allow_html=True)
 
         with tab_bb:
             if bull_case or bear_case:
+                bull_sc = int(bull_case.get("score") or 50)
+                bear_sc = int(bear_case.get("score") or 50)
                 b1, b2 = st.columns(2)
                 with b1:
-                    st.markdown(f'<div class="aa-bull"><b>Bull Case</b> · Score {bull_case.get("score", "N/A")}/100</div>', unsafe_allow_html=True)
+                    st.markdown(
+                        f'<div class="aa-bull"><b>Bull ({bull_sc})</b>'
+                        f'<div class="aa-score-track"><div class="aa-score-fill-bull" style="width:{min(100, bull_sc)}%;"></div></div></div>',
+                        unsafe_allow_html=True,
+                    )
                     for p in bull_case.get("points", []):
                         st.markdown(f"- {p}")
                 with b2:
-                    st.markdown(f'<div class="aa-bear"><b>Bear Case</b> · Score {bear_case.get("score", "N/A")}/100</div>', unsafe_allow_html=True)
+                    st.markdown(
+                        f'<div class="aa-bear"><b>Bear ({bear_sc})</b>'
+                        f'<div class="aa-score-track"><div class="aa-score-fill-bear" style="width:{min(100, bear_sc)}%;"></div></div></div>',
+                        unsafe_allow_html=True,
+                    )
                     for p in bear_case.get("points", []):
                         st.markdown(f"- {p}")
-                st.markdown(f'<div class="aa-banner-info"><b>Balanced Synthesis — {synthesis.get("stance", "Balanced")}:</b> {synthesis.get("summary", "")}</div>', unsafe_allow_html=True)
+                st.markdown(
+                    f'<div class="aa-banner-info" style="margin-top:8px;"><b>Balanced Synthesis — {synthesis.get("stance", "Balanced")}:</b> {synthesis.get("summary", "")}</div>',
+                    unsafe_allow_html=True,
+                )
             else:
-                st.info("Bull vs Bear analysis is disabled in Settings → System.")
+                st.info("Bull vs Bear analysis is disabled.")
 
         with tab_news:
             if sent_sum:
@@ -1029,8 +1025,8 @@ if nav_page == NAV_ITEMS[0]:
 
             for it in news_items:
                 s_lbl = "Negative" if it.get("sentiment") == "Cautious" else it.get("sentiment", "Neutral")
-                url = it.get("url", "#")
-                t_md = f"[{it.get('title')}]({url})" if str(url).startswith("http") else it.get("title")
+                url = it.get("url", "")
+                t_md = f"[{it.get('title')}]({url})" if str(url).startswith("http") else f"{it.get('title')} *(Simulated)*"
                 st.markdown(f"**{t_md}** — *{it.get('source')} · {it.get('date')} · {s_lbl}*")
                 if it.get("description"):
                     st.caption(it["description"])
@@ -1058,23 +1054,6 @@ if nav_page == NAV_ITEMS[0]:
                         ans = cached_quick_lookup(q_s)["answer"]
                 chat_log.append({"role": "assistant", "content": ans})
                 st.rerun()
-
-        # Secondary technical diagnostics tucked neatly away
-        with st.expander("System Diagnostics & Agent Activity", expanded=False):
-            st.markdown(
-                "".join(_pill_html(k, health.get(k, "mock")) for k in ("yFinance", "Tavily", "NewsAPI", "Gemini")),
-                unsafe_allow_html=True,
-            )
-            act = state.get("activity") or []
-            if act:
-                st.dataframe(pd.DataFrame(act), hide_index=True, use_container_width=True)
-            if tech.get("available"):
-                st.caption(
-                    f"Technicals — SMA-20: {tech.get('sma_20')} · SMA-50: {tech.get('sma_50')} · "
-                    f"RSI-14: {tech.get('rsi_14')} · Volatility: {tech.get('volatility_pct')}% · Signal: {tech.get('signal')}"
-                )
-            for entry in (state.get("critic_history") or []):
-                st.caption(f"Critic Pass {entry.get('iteration')}: {entry.get('status')} — {entry.get('feedback')}")
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -1156,14 +1135,6 @@ elif nav_page == NAV_ITEMS[1]:
         )
         st.altair_chart(style_altair_chart(bar, active_theme, height=260), use_container_width=True)
 
-        with st.expander("Metric Guide (Plain Language)"):
-            st.markdown(
-                "- **P/E Ratio:** Price investors pay per unit of annual earnings.\n"
-                "- **EPS:** Profit attributable to each share.\n"
-                "- **Operating Margin:** Share of revenue retained as operating profit.\n"
-                "- **Total Debt:** Total short- and long-term borrowings on the balance sheet."
-            )
-
 
 # ══════════════════════════════════════════════════════════════════════════════
 # PAGE 3: PORTFOLIO
@@ -1244,7 +1215,8 @@ elif nav_page == NAV_ITEMS[3]:
             if st.form_submit_button("Add", use_container_width=True, type="primary") and wl_in and wl_in.strip():
                 sym, _ = resolve_ticker_with_meta(wl_in.strip())
                 if sym not in st.session_state.watchlist:
-                    add_user_watchlist(user_id, sym)
+                    if not is_demo:
+                        add_user_watchlist(user_id, sym)
                     st.session_state.watchlist.append(sym)
                 st.rerun()
 
@@ -1267,7 +1239,8 @@ elif nav_page == NAV_ITEMS[3]:
             with wcols[i % len(wcols)]:
                 st.button(f"Analyze {sym}", key=f"wa_{sym}", use_container_width=True, type="secondary", on_click=_queue_run, args=(sym,))
                 if st.button(f"Remove {sym}", key=f"wr_{sym}", use_container_width=True, type="secondary"):
-                    remove_user_watchlist(user_id, sym)
+                    if not is_demo:
+                        remove_user_watchlist(user_id, sym)
                     st.session_state.watchlist.remove(sym)
                     st.rerun()
     else:
@@ -1285,7 +1258,7 @@ else:
         if not filt or filt.lower() in r.get("ticker", "").lower() or filt.lower() in r.get("query", "").lower()
     ]
     if not reports:
-        st.info("No saved reports yet for your account.")
+        st.info("No saved reports yet for this session." if is_demo else "No saved reports yet for your account.")
     else:
         for r in reports[:15]:
             rc1, rc2, rc3, rc4 = st.columns([3.2, 1.0, 1.0, 1.0])
@@ -1294,14 +1267,15 @@ else:
             with rc2:
                 if st.button("Open", key=f"op_{r['id']}", use_container_width=True, type="secondary"):
                     st.session_state.active_run = r
-                    st.session_state.nav_page = NAV_ITEMS[0]
+                    st.session_state.pending_nav = NAV_ITEMS[0]
                     st.rerun()
             with rc3:
                 st.download_button("Excel", generate_report_excel(r), f"AlphaAgents_{r['ticker']}.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key=f"xl_{r['id']}", use_container_width=True)
             with rc4:
                 if st.session_state.confirm_delete_id == r["id"]:
                     if st.button("Confirm?", key=f"cfd_{r['id']}", use_container_width=True, type="primary"):
-                        delete_user_report(user_id, r["id"])
+                        if not is_demo:
+                            delete_user_report(user_id, r["id"])
                         st.session_state.run_history = [x for x in st.session_state.run_history if x.get("id") != r["id"]]
                         st.session_state.confirm_delete_id = None
                         st.rerun()
